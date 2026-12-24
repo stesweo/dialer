@@ -58,12 +58,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The dialer: Favorites, Recents, Contacts and Dialpad as tabs on Left/Right, a search bar with
- * the settings button, and everything reachable with the D-pad, the number keys and the call key.
+ * The dialer: Favorites, Recents and Contacts as tabs on Left/Right and a search bar with the
+ * settings button. Typing on the keypad goes straight to dialling. OK opens a menu, Call calls.
  */
 public class MainActivity extends Activity {
-    private static final int FAVORITES = 0, RECENTS = 1, CONTACTS = 2, DIAL = 3;
-    private static final int TABS = 4;
+    private static final int FAVORITES = 0, RECENTS = 1, CONTACTS = 2;
+    private static final int TABS = 3;
     private static final int REQ_PERM = 1, REQ_ROLE = 2, REQ_STAR = 3, REQ_VOICE = 4, REQ_RINGTONE = 5;
     private static final String[] PERMS = {Manifest.permission.READ_CONTACTS, Manifest.permission.READ_CALL_LOG,
             Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE};
@@ -92,7 +92,7 @@ public class MainActivity extends Activity {
     private ItemAdapter adapter;
 
     private int tab = RECENTS;
-    private String typed = "";
+    private String typed = "";            // the number being dialled; empty: showing a tab
     private String overlayTitle;          // non-null while a menu or settings is open
     private boolean settingsOpen;
     private String pendingCall;
@@ -112,6 +112,10 @@ public class MainActivity extends Activity {
 
         LinearLayout root = Ui.column(this);
         root.setBackgroundColor(Theme.surface);
+        // Holds the focus in touch mode, so the search field is only selected when chosen and
+        // the number keys otherwise dial.
+        root.setFocusableInTouchMode(true);
+        root.setDefaultFocusHighlightEnabled(false);
         root.addView(tabBar());
 
         searchBar = searchBar();
@@ -152,6 +156,7 @@ public class MainActivity extends Activity {
         boolean reopenSettings = false;
         if (b != null) {                    // e.g. after a theme change
             tab = b.getInt("tab", tab);
+            typed = b.getString("typed", typed);
             reopenSettings = b.getBoolean("settings");
         }
         askPermissions();
@@ -164,7 +169,7 @@ public class MainActivity extends Activity {
     private View tabBar() {
         LinearLayout bar = new LinearLayout(this);
         bar.setPadding(0, Theme.px(10), 0, Theme.px(6));
-        String[] names = {"Favorites", "Recents", "Contacts", "Dialpad"};
+        String[] names = {"Favorites", "Recents", "Contacts"};
         for (int i = 0; i < TABS; i++) {
             LinearLayout col = Ui.column(this);
             col.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -221,7 +226,7 @@ public class MainActivity extends Activity {
             @Override public void beforeTextChanged(CharSequence c, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence c, int start, int before, int count) {}
             @Override public void afterTextChanged(Editable e) {
-                if (tab != DIAL && overlayTitle == null) refill();
+                if (typed.isEmpty() && overlayTitle == null) refill();
             }
         });
         box.addView(search, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
@@ -266,6 +271,7 @@ public class MainActivity extends Activity {
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putInt("tab", tab);
+        out.putString("typed", typed);
         out.putBoolean("settings", settingsOpen);
     }
 
@@ -284,7 +290,6 @@ public class MainActivity extends Activity {
         Uri u = i.getData();
         if (u != null && "tel".equals(u.getScheme())) {
             typed = Uri.decode(u.getSchemeSpecificPart());
-            tab = DIAL;
         } else if (CallLog.Calls.CONTENT_TYPE.equals(i.getType())) {
             tab = RECENTS;
         }
@@ -411,6 +416,17 @@ public class MainActivity extends Activity {
         return it;
     }
 
+    /** The number being dialled, as the first row. */
+    private Item numberItem(final String number) {
+        Item it = new Item();
+        it.title = number;
+        it.line2 = "CALL to dial";
+        it.action = () -> numberMenu(number, number);
+        it.menu = it.action;
+        it.call = () -> place(number);
+        return it;
+    }
+
     /** One row for a run of calls with the same number; [calls] is newest first. */
     private Item recentItem(final List<Data.Rec> calls) {
         Data.Rec r = calls.get(0);
@@ -431,9 +447,9 @@ public class MainActivity extends Activity {
         it.line2 = sub;
 
         if (number != null && !number.isEmpty()) {
-            it.action = () -> place(number);
-            it.call = it.action;
-            it.menu = () -> numberMenu(it.title, number);
+            it.action = () -> numberMenu(it.title, number);
+            it.menu = it.action;
+            it.call = () -> place(number);
         }
         return it;
     }
@@ -495,15 +511,9 @@ public class MainActivity extends Activity {
                 items.add(banner("Set as default phone app", Theme.text, this::requestRole));
             }
             String q = query().trim();
-            if (tab == DIAL) {
-                if (typed.isEmpty()) {
-                    items.add(info("Type a number or a name"));
-                    addRecents(5);
-                } else {
-                    final String t = typed;
-                    items.add(0, banner("Call " + typed, Theme.call, () -> place(t)));
-                    for (Data.Hit h : Data.search(typed, 30)) items.add(contactItem(h));
-                }
+            if (!typed.isEmpty()) {
+                items.add(numberItem(typed));
+                for (Data.Hit h : Data.search(typed, 30)) items.add(contactItem(h));
             } else if (tab == RECENTS && q.isEmpty()) {
                 if (!Data.has(this, Manifest.permission.READ_CALL_LOG)) {
                     items.add(banner("Allow call history", Theme.text, this::askPermissions));
@@ -540,15 +550,15 @@ public class MainActivity extends Activity {
             tabNames[i].setTextColor(color);
             if (on) Theme.glow(tabNames[i], Theme.text); else tabNames[i].setShadowLayer(0, 0, 0, 0);
         }
-        boolean searchable = overlayTitle == null && tab != DIAL;
+        boolean searchable = overlayTitle == null && typed.isEmpty();
         searchBar.setVisibility(searchable ? View.VISIBLE : View.GONE);
         if (overlayTitle != null) {
             typedView.setText(overlayTitle);
             typedView.setTextSize(TypedValue.COMPLEX_UNIT_PX, Theme.textPx(24));
             typedView.setGravity(Gravity.START);
             typedView.setVisibility(View.VISIBLE);
-        } else if (tab == DIAL) {
-            typedView.setText(typed.isEmpty() ? " " : typed);
+        } else if (!typed.isEmpty()) {
+            typedView.setText(typed);
             typedView.setTextSize(TypedValue.COMPLEX_UNIT_PX, Theme.textPx(36));
             typedView.setGravity(Gravity.CENTER);
             typedView.setVisibility(View.VISIBLE);
@@ -556,8 +566,7 @@ public class MainActivity extends Activity {
             typedView.setVisibility(View.GONE);
         }
         if (overlayTitle != null) hint.setText("OK:select  BACK:close");
-        else if (tab == DIAL) hint.setText("CALL:call  BACK:del  MENU:more");
-        else if (tab == RECENTS) hint.setText("OK:call  #:missed  MENU:more");
+        else if (!typed.isEmpty()) hint.setText("OK:more  CALL:call  BACK:del");
         else hint.setText("OK:more  CALL:call  MENU:set");
         adapter.notifyDataSetChanged();
         // While the search field is being typed in, leave the cursor there.
@@ -570,6 +579,7 @@ public class MainActivity extends Activity {
 
     /** Puts the cursor on the list, on the first row that can be used. */
     private void focusList() {
+        search.clearFocus();
         list.requestFocus();
         int first = firstRow();
         // Keep the heading above the first row on screen.
@@ -797,10 +807,18 @@ public class MainActivity extends Activity {
                 () -> toggleStar(k)));
         rows.add(setting((rows.size() + 1) + "  View contact", "", () -> viewContact(k)));
         rows.add(setting((rows.size() + 1) + "  Copy number", "", () -> copy(k.numbers.get(0))));
+        callFromAnyRow(rows);
         overlay(k.name, rows);
     }
 
-    /** The menu for a call-log row. */
+    /** In a menu, the call key dials: the selected number, else the first one. */
+    private void callFromAnyRow(List<Item> rows) {
+        for (Item r : rows) {
+            r.call = r.title.endsWith("  Call") ? r.action : rows.get(0).action;
+        }
+    }
+
+    /** The menu for a call-log row or a typed number. */
     private void numberMenu(String title, final String number) {
         returnPos = list.getSelectedItemPosition();
         ArrayList<Item> rows = new ArrayList<>();
@@ -811,6 +829,7 @@ public class MainActivity extends Activity {
         }));
         rows.add(setting("2  Message", "", () -> message(number)));
         rows.add(setting("3  Copy number", "", () -> copy(number)));
+        callFromAnyRow(rows);
         overlay(title, rows);
     }
 
@@ -921,6 +940,7 @@ public class MainActivity extends Activity {
 
     private void closeOverlay() {
         overlayTitle = null;
+        settingsOpen = false;
         refill();
         if (returnPos >= 0 && returnPos < items.size()) {
             list.requestFocus();
@@ -965,16 +985,20 @@ public class MainActivity extends Activity {
         hideKeyboard();
         tab = (t + TABS) % TABS;
         returnPos = -1;
+        typed = "";
         search.clearFocus();
         search.setText("");
         refill();
-        // Contacts opens ready to type a name.
-        if (tab == CONTACTS) search.requestFocus();
     }
 
     private void type(String s) {
-        if (tab == RECENTS) tab = DIAL;
+        boolean first = typed.isEmpty();
         typed += s;
+        if (first) {
+            hideKeyboard();
+            search.clearFocus();
+            search.setText("");
+        }
         keyTone(s.charAt(0));
         refill();
     }
@@ -985,10 +1009,10 @@ public class MainActivity extends Activity {
     public void onBackPressed() {
         if (overlayTitle != null) {
             closeOverlay();
-        } else if (tab == DIAL && !typed.isEmpty()) {
+        } else if (!typed.isEmpty()) {
             typed = typed.substring(0, typed.length() - 1);
             refill();
-        } else if (tab != DIAL && !query().isEmpty()) {
+        } else if (!query().isEmpty()) {
             Editable e = search.getText();
             e.delete(e.length() - 1, e.length());
         } else {
@@ -999,8 +1023,8 @@ public class MainActivity extends Activity {
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
-        boolean searching = overlayTitle == null && tab != DIAL && search.hasFocus();
-        boolean dialing = overlayTitle == null && tab != CONTACTS && !searching;
+        boolean searching = overlayTitle == null && typed.isEmpty() && search.hasFocus();
+        boolean dialing = overlayTitle == null && !searching;
         if (e.getAction() == KeyEvent.ACTION_UP && k == KeyEvent.KEYCODE_0 && dialing) return true;
         if (e.getAction() != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(e);
 
@@ -1061,25 +1085,22 @@ public class MainActivity extends Activity {
             }
         }
 
-        boolean digit = k >= KeyEvent.KEYCODE_0 && k <= KeyEvent.KEYCODE_9;
-        // From the list, Up from the top row goes to the search field; so does typing on Contacts.
-        if (tab != DIAL && ((k == KeyEvent.KEYCODE_DPAD_UP && list.getSelectedItemPosition() <= firstRow())
-                || (tab == CONTACTS && digit))) {
+        // From the top of a list, Up selects the search field.
+        if (typed.isEmpty() && k == KeyEvent.KEYCODE_DPAD_UP && list.getSelectedItemPosition() <= firstRow()) {
             list.setSelection(0);
             search.requestFocus();
             return true;
         }
-        if (digit) {
+        if (k >= KeyEvent.KEYCODE_1 && k <= KeyEvent.KEYCODE_9) {
             type(String.valueOf((char) ('0' + k - KeyEvent.KEYCODE_0)));
             return true;
         }
         switch (k) {
             case KeyEvent.KEYCODE_STAR:
-                if (tab == DIAL) type("*");
+                type("*");
                 return true;
             case KeyEvent.KEYCODE_POUND:
-                if (tab == RECENTS) toggleMissed();
-                else if (tab == DIAL) type("#");
+                type("#");
                 return true;
             case KeyEvent.KEYCODE_DPAD_LEFT:
                 setTab(tab - 1);
@@ -1089,10 +1110,10 @@ public class MainActivity extends Activity {
                 return true;
             case KeyEvent.KEYCODE_DEL:
             case KeyEvent.KEYCODE_CLEAR:
-                if (tab == DIAL && !typed.isEmpty()) {
+                if (!typed.isEmpty()) {
                     typed = typed.substring(0, typed.length() - 1);
                     refill();
-                } else if (tab != DIAL && !query().isEmpty()) {
+                } else if (!query().isEmpty()) {
                     search.requestFocus();
                     onBackPressed();
                 }
@@ -1117,7 +1138,7 @@ public class MainActivity extends Activity {
     private void callKey() {
         int pos = list.getSelectedItemPosition();
         // From the search field, call the first match.
-        if (overlayTitle == null && tab != DIAL && search.hasFocus()) {
+        if (overlayTitle == null && typed.isEmpty() && search.hasFocus()) {
             pos = -1;
             for (int i = 0; i < items.size() && pos < 0; i++) if (items.get(i).call != null) pos = i;
         }
@@ -1128,7 +1149,7 @@ public class MainActivity extends Activity {
             it.action.run();
         } else if (!Calls.calls.isEmpty()) {
             startActivity(new Intent(this, CallActivity.class));
-        } else if (tab == DIAL && !typed.isEmpty()) {
+        } else if (!typed.isEmpty()) {
             place(typed);
         }
     }
