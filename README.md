@@ -10,13 +10,14 @@ much smaller: the original is ~900 files built on AOSP-only tooling.
 ## Keys
 | Where | Keys |
 |---|---|
-| Everywhere | Left/Right: RECENTS / DIAL / CONTACTS - Up/Down: move - OK or Call: call the selected row - Menu: options |
-| Dial, Contacts | 0-9 * #: type (hold 0: +) - names work too, on the letters of the keys - Back: delete |
-| Recents | # : missed calls only |
+| Everywhere | Left/Right: RECENTS / DIAL / CONTACTS / settings - Up/Down: move - Call: call the selected row |
+| Recents | OK: call - Menu: options for the number - # : missed calls only |
+| Dial | 0-9 * #: type (hold 0: +) - names work too, on the letters of the keys - Back: delete |
+| Contacts | Type a name or number in the search field (the phone's own keyboard) - OK on a contact: call, message, favourite, view, copy. Favourites are listed first |
 | Ringing | OK or Call: answer - End: reject - **Back: silence the ringer, Back again: leave the screen** - Volume: silence |
 | In a call | Up/Down + OK, or the row number - End: hang up - Back: leave the screen (the call goes on; use the notification or the RETURN TO CALL row to come back) |
 
-Choose the app as the default phone app from the first row on the Dial tab or from Menu.
+Choose the app as the default phone app from the first row on the Dial tab or from the settings tab.
 
 ## Build
 GitHub Actions builds an APK on every push to `main`. Add the repo secrets `KEYSTORE_BASE64`,

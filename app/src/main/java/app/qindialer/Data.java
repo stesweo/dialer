@@ -9,11 +9,11 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.provider.CallLog;
 import android.provider.ContactsContract;
-import android.telephony.PhoneNumberUtils;
 import android.text.format.DateFormat;
 import android.text.format.DateUtils;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -27,6 +27,7 @@ final class Data {
     static final class Contact {
         long id;
         String name;
+        boolean starred;
         final ArrayList<String> numbers = new ArrayList<>();
         String t9 = "";          // name as keypad digits, words separated by spaces
         String t9Flat = "";      // the same without the spaces
@@ -59,7 +60,8 @@ final class Data {
             q = c.getContentResolver().query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
                     new String[]{ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
                             ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
-                            ContactsContract.CommonDataKinds.Phone.NUMBER},
+                            ContactsContract.CommonDataKinds.Phone.NUMBER,
+                            ContactsContract.CommonDataKinds.Phone.STARRED},
                     null, null, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " COLLATE NOCASE ASC");
             if (q != null) {
                 while (q.moveToNext()) {
@@ -72,6 +74,7 @@ final class Data {
                     if (k == null) {
                         k = new Contact();
                         k.id = id;
+                        k.starred = q.getInt(3) != 0;
                         k.name = name;
                         k.t9 = t9(name);
                         k.t9Flat = k.t9.replace(" ", "");
@@ -88,8 +91,11 @@ final class Data {
         } finally {
             if (q != null) q.close();
         }
+        ArrayList<Contact> sorted = new ArrayList<>(map.values());
+        // Favourites first; the sort is stable, so each group stays in name order.
+        Collections.sort(sorted, (a, b) -> Boolean.compare(b.starred, a.starred));
         nameByKey = names;
-        contacts = new ArrayList<>(map.values());
+        contacts = sorted;
     }
 
     /** Last nine digits: enough to match "+91 98765 43210" with "098765 43210". */
@@ -162,53 +168,51 @@ final class Data {
         boolean byNumber;
     }
 
-    /** Contacts whose name (as keypad letters) or number matches the typed digits. */
+    private static Hit hit(Contact k, String number, boolean byNumber) {
+        Hit h = new Hit();
+        h.contact = k;
+        h.number = number;
+        h.byNumber = byNumber;
+        return h;
+    }
+
+    /**
+     * Contacts matching [typed]: letters match the name; digits match the number, or the name as
+     * keypad letters. Favourites come first within name matches and within number matches.
+     */
     static List<Hit> search(String typed, int limit) {
         ArrayList<Hit> out = new ArrayList<>();
-        String q = typed.startsWith("+") ? typed.substring(1) : typed;
+        ArrayList<Hit> later = new ArrayList<>();
+        String text = typed.trim().toLowerCase(Locale.getDefault());
+        String q = text.replace(" ", "");
+        if (q.startsWith("+")) q = q.substring(1);
         boolean plain = !q.isEmpty() && q.matches("[0-9]+");
-        List<Contact> all = contacts;
-        if (q.isEmpty()) {
-            for (Contact k : all) {
-                Hit h = new Hit();
-                h.contact = k;
-                h.number = k.numbers.isEmpty() ? "" : k.numbers.get(0);
-                out.add(h);
-                if (out.size() >= limit) break;
-            }
-            return out;
-        }
-        if (!plain) return out;
-        ArrayList<Hit> byNumber = new ArrayList<>();
-        for (Contact k : all) {
-            boolean nameHit = k.t9Flat.startsWith(q);
-            if (!nameHit) {
-                for (String w : k.t9.split(" ")) if (w.startsWith(q)) { nameHit = true; break; }
-            }
-            if (nameHit) {
-                Hit h = new Hit();
-                h.contact = k;
-                h.number = k.numbers.get(0);
-                out.add(h);
-            } else {
-                for (String n : k.numbers) {
-                    if (digits(n).contains(q)) {
-                        Hit h = new Hit();
-                        h.contact = k;
-                        h.number = n;
-                        h.byNumber = true;
-                        byNumber.add(h);
-                        break;
+        for (Contact k : contacts) {
+            if (k.numbers.isEmpty()) continue;
+            if (text.isEmpty()) {
+                out.add(hit(k, k.numbers.get(0), false));
+            } else if (plain) {
+                boolean nameHit = k.t9Flat.startsWith(q);
+                for (String w : k.t9.split(" ")) if (w.startsWith(q)) nameHit = true;
+                if (nameHit) {
+                    out.add(hit(k, k.numbers.get(0), false));
+                } else {
+                    for (String n : k.numbers) {
+                        if (digits(n).contains(q)) {
+                            later.add(hit(k, n, true));
+                            break;
+                        }
                     }
                 }
+            } else {
+                // Start of a word first, then anywhere in the name.
+                String name = k.name.toLowerCase(Locale.getDefault());
+                if (name.startsWith(text) || name.contains(" " + text)) out.add(hit(k, k.numbers.get(0), false));
+                else if (name.contains(text)) later.add(hit(k, k.numbers.get(0), false));
             }
-            if (out.size() >= limit) break;
         }
-        for (Hit h : byNumber) {
-            if (out.size() >= limit) break;
-            out.add(h);
-        }
-        return out;
+        out.addAll(later);
+        return out.size() > limit ? new ArrayList<>(out.subList(0, limit)) : out;
     }
 
     /** Newest first. Call off the main thread. */
@@ -247,14 +251,37 @@ final class Data {
         return out;
     }
 
+    /**
+     * "98765 43210", or "+91 98765 43210" when the number carries a country code. Never the
+     * "(987) 654-3210" style. Short codes and anything unusual are shown as they are.
+     */
     static String pretty(String number) {
         if (number == null || number.isEmpty()) return "Unknown";
-        try {
-            String f = PhoneNumberUtils.formatNumber(number, Locale.getDefault().getCountry());
-            return f != null ? f : number;
-        } catch (RuntimeException e) {
-            return number;
+        String n = number.replaceAll("[\\s().\\-]", "");
+        if (!n.matches("\\+?[0-9]+")) return number;
+        if (n.startsWith("00") && n.length() > 11) n = "+" + n.substring(2);
+        if (n.startsWith("+")) {
+            String d = n.substring(1);
+            int cc = countryCodeLength(d);
+            if (d.length() <= cc) return n;
+            return "+" + d.substring(0, cc) + " " + grouped(d.substring(cc));
         }
+        if (n.length() == 12 && n.startsWith("91")) return "+91 " + grouped(n.substring(2));
+        return grouped(n);
+    }
+
+    private static String grouped(String n) {
+        if (n.length() == 10) return n.substring(0, 5) + " " + n.substring(5);
+        if (n.length() == 11 && n.startsWith("0")) return n.substring(0, 6) + " " + n.substring(6);
+        return n;
+    }
+
+    /** Country codes are 1 to 3 digits: 1 and 7 are single, the listed ones double, the rest triple. */
+    private static int countryCodeLength(String d) {
+        if (d.startsWith("1") || d.startsWith("7")) return 1;
+        String two = " 20 27 30 31 32 33 34 36 39 40 41 43 44 45 46 47 48 49 51 52 53 54 55 56 57 58"
+                + " 60 61 62 63 64 65 66 81 82 84 86 90 91 92 93 94 95 98 ";
+        return d.length() >= 2 && two.contains(" " + d.substring(0, 2) + " ") ? 2 : 3;
     }
 
     static String when(Context c, long millis) {
