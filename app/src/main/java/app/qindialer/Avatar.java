@@ -6,11 +6,8 @@ import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.view.View;
 
-/** The initial-letter profile icon: a grey disc with the first letter of the name. */
+/** The initial-letter profile icon: a framed square with the first letter of the name. */
 final class Avatar extends View {
-    private static final int[] GREYS = {0xFF8F8F8F, 0xFF5F5F5F, 0xFF757575};
-
-    private final Paint disc = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final int size;
     private String letter = "#";
@@ -18,15 +15,17 @@ final class Avatar extends View {
     Avatar(Context c, float sizePx) {
         super(c);
         size = Theme.px(sizePx);
-        ink.setColor(0xFFFFFFFF);
+        ink.setColor(Theme.text);
+        ink.setShadowLayer(Theme.dp(3), 0, 0, 0x806EFAE1);
+        setBackground(Theme.shape(Theme.cardHi, Theme.line, 1, 6));
         ink.setTextAlign(Paint.Align.CENTER);
-        ink.setTypeface(Typeface.DEFAULT);
+        ink.setTypeface(Typeface.MONOSPACE);
+        ink.setFakeBoldText(true);
     }
 
     /** [name] may be null or a bare number: those show "#". */
     void setName(String name) {
         letter = letterFor(name);
-        disc.setColor(colorFor(name));
         invalidate();
     }
 
@@ -40,11 +39,6 @@ final class Avatar extends View {
         return "#";
     }
 
-    static int colorFor(String name) {
-        if (name == null) return GREYS[2];
-        return GREYS[(name.trim().toLowerCase().hashCode() & 0x7FFFFFFF) % GREYS.length];
-    }
-
     @Override
     protected void onMeasure(int w, int h) {
         setMeasuredDimension(size, size);
@@ -53,8 +47,7 @@ final class Avatar extends View {
     @Override
     protected void onDraw(Canvas c) {
         float r = size / 2f;
-        c.drawCircle(r, r, r, disc);
-        ink.setTextSize(size * 0.66f);
+        ink.setTextSize(size * 0.54f);
         c.drawText(letter, r, r - (ink.descent() + ink.ascent()) / 2f, ink);
     }
 }

@@ -67,12 +67,14 @@ final class Data {
                             ContactsContract.CommonDataKinds.Phone.NUMBER,
                             ContactsContract.CommonDataKinds.Phone.STARRED,
                             ContactsContract.CommonDataKinds.Phone.TYPE,
-                            ContactsContract.CommonDataKinds.Phone.LABEL},
-                    null, null, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " COLLATE NOCASE ASC");
+                            ContactsContract.CommonDataKinds.Phone.LABEL,
+                            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME_ALTERNATIVE},
+                    null, null, (Prefs.on(c, Prefs.SORT_LAST) ? ContactsContract.CommonDataKinds.Phone.SORT_KEY_ALTERNATIVE
+                            : ContactsContract.CommonDataKinds.Phone.SORT_KEY_PRIMARY) + " COLLATE LOCALIZED ASC");
             if (q != null) {
                 while (q.moveToNext()) {
                     long id = q.getLong(0);
-                    String name = q.getString(1);
+                    String name = q.getString(Prefs.on(c, Prefs.NAME_LAST) ? 6 : 1);
                     String number = q.getString(2);
                     if (number == null || number.trim().isEmpty()) continue;
                     if (name == null || name.trim().isEmpty()) name = number;
@@ -251,7 +253,10 @@ final class Data {
                     r.name = q.getString(1);
                     r.type = q.getInt(2);
                     r.date = q.getLong(3);
-                    if (r.name == null || r.name.isEmpty()) r.name = nameFor(c, r.number);
+                    // The contact's current name, so the chosen name format applies here too.
+                    String saved = r.number == null ? null : nameByKey.get(key(r.number));
+                    if (saved != null) r.name = saved;
+                    else if (r.name == null || r.name.isEmpty()) r.name = nameFor(c, r.number);
                     out.add(r);
                 }
             }

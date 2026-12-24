@@ -8,8 +8,12 @@ import android.telecom.InCallService;
 /** Telecom's way into the app. Bound by the system only while this app is the default phone app. */
 @SuppressWarnings("deprecation")
 public class CallService extends InCallService {
+    private InCall inCall;
     private final Calls.Listener notifier = new Calls.Listener() {
-        @Override public void changed() { Notif.update(CallService.this); }
+        @Override public void changed() {
+            Notif.update(CallService.this);
+            inCall.update();
+        }
     };
 
     @Override
@@ -17,12 +21,14 @@ public class CallService extends InCallService {
         super.onCreate();
         Calls.service = this;
         Notif.channels(this);
+        inCall = new InCall(this);
         Calls.addListener(notifier);
     }
 
     @Override
     public void onDestroy() {
         Calls.removeListener(notifier);
+        inCall.stop();
         if (Calls.service == this) Calls.service = null;
         Notif.update(this);
         super.onDestroy();

@@ -38,7 +38,7 @@ public class CallActivity extends Activity {
     private LinearLayout rows;
     private ScrollView scroll;
 
-    private boolean keypad;
+    private boolean keypad, replying;
     private String typed = "";
     private boolean silenced;
     private Call silencedFor;
@@ -77,10 +77,8 @@ public class CallActivity extends Activity {
         head.addView(avatar);
         LinearLayout col = Ui.column(this);
         col.setPadding(Theme.dp(14), 0, 0, 0);
-        nameView = Ui.text(this, "", 32, Theme.text);
-        Ui.oneLine(nameView);
+        nameView = Ui.text(this, "", 28, Theme.text);
         numberView = Ui.text(this, "", 23, Theme.dim);
-        Ui.oneLine(numberView);
         numberView.setPadding(0, Theme.dp(3), 0, 0);
         stateView = Ui.text(this, "", 26, Theme.call);
         stateView.setPadding(0, Theme.dp(6), 0, 0);
@@ -128,6 +126,7 @@ public class CallActivity extends Activity {
         }
         if (call != silencedFor) {
             silenced = false;
+            replying = false;
             silencedFor = call;
         }
         String number = Calls.number(call);
@@ -144,9 +143,26 @@ public class CallActivity extends Activity {
         final Call other = Calls.other(call);
         final Call c = call;
 
-        if (s == Call.STATE_RINGING) {
+        if (s == Call.STATE_RINGING && replying) {
+            List<String> replies = c.getCannedTextResponses();
+            if (replies == null || replies.isEmpty()) {
+                replies = java.util.Arrays.asList("Can't talk right now. What's up?", "I'll call you right back.",
+                        "I'll call you later.", "Can't talk right now. Call me later?");
+            }
+            for (final String reply : replies) {
+                add(labels, accents, values, actions, reply, Theme.text, "", () -> c.reject(true, reply));
+            }
+            add(labels, accents, values, actions, "BACK", Theme.hang, "", () -> { replying = false; rows.removeAllViews(); focusIndex = 0; render(); });
+        } else if (s == Call.STATE_RINGING) {
             add(labels, accents, values, actions, "ANSWER", Theme.call, "", () -> c.answer(VideoProfile.STATE_AUDIO_ONLY));
             add(labels, accents, values, actions, "REJECT", Theme.hang, "", () -> c.reject(false, null));
+            add(labels, accents, values, actions, "REPLY BY SMS", Theme.text, "", () -> {
+                silence();
+                replying = true;
+                rows.removeAllViews();
+                focusIndex = 0;
+                render();
+            });
             if (other != null && Calls.state(other) != Call.STATE_RINGING) {
                 add(labels, accents, values, actions, "END & ANSWER", Theme.call, "", () -> {
                     other.disconnect();
@@ -291,6 +307,11 @@ public class CallActivity extends Activity {
         Call call = Calls.primary();
         if (call != null && Calls.isRinging(call) && !silenced) {
             silence();
+            return;
+        }
+        if (replying) {
+            replying = false;
+            render();
             return;
         }
         if (keypad) {

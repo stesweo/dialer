@@ -1,7 +1,7 @@
 # Dialer
 
 A phone app for keypad phones (built for the Qin F21 Pro, Android 11+). Plain Java, no libraries,
-a flat black look with green for calling and red for hanging up.
+the same teal-terminal look as the Calendar app.
 
 Call handling follows the structure of the LineageOS Dialer (an `InCallService` that draws the
 call screen, silence through `TelecomManager`, the default-phone-app role). The code is new and
@@ -18,6 +18,12 @@ much smaller: the original is ~900 files built on AOSP-only tooling.
 | In a call | Up/Down + OK, or the row number - End: hang up - Back: leave the screen (the call goes on; use the notification or the RETURN TO CALL row to come back) |
 
 Choose the app as the default phone app from the banner above any list or from settings.
+
+## Settings
+Modelled on the LineageOS Dialer's: sort order and name format, ringtone, ring vibration, dialpad
+tones, do not disturb and vibrations during calls, and links to the system's quick response, calling
+account, call, blocked number, voicemail and accessibility screens. Call recording and number lookup
+are left out.
 
 ## Build
 GitHub Actions builds an APK on every push to `main`. Add the repo secrets `KEYSTORE_BASE64`,

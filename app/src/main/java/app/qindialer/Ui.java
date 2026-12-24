@@ -20,7 +20,8 @@ final class Ui {
         t.setTextSize(TypedValue.COMPLEX_UNIT_PX, Theme.textPx(size));
         t.setTextColor(color);
         t.setIncludeFontPadding(false);
-        t.setTypeface(Typeface.DEFAULT);
+        t.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        if (color == Theme.text || color == Theme.hang) Theme.glow(t, color);
         return t;
     }
 
@@ -62,10 +63,9 @@ final class Ui {
             setGravity(Gravity.CENTER_VERTICAL);
             setMinimumHeight(Theme.dp(52));
             setPadding(Theme.dp(14), Theme.dp(10), Theme.dp(14), Theme.dp(10));
-            label = text(c, (number.isEmpty() ? "" : number + "  ") + title, 27, accent);
-            oneLine(label);
+            label = text(c, (number.isEmpty() ? "" : number + "  ") + title, 22, accent);
             addView(label, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            value = text(c, val, 22, accent);
+            value = text(c, val, 18, accent);
             addView(value);
             paint();
         }
@@ -76,9 +76,11 @@ final class Ui {
 
         private void paint() {
             boolean f = isFocused();
-            setBackground(Theme.shape(f ? accent : Theme.card, Theme.text, f ? 2 : 0, 26));
+            setBackground(Theme.shape(f ? accent : Theme.surface, f ? Theme.text : accent, f ? 2.5f : 1, 6));
             label.setTextColor(f ? Theme.onAccent : accent);
+            label.setShadowLayer(f ? 0 : Theme.dp(3), 0, 0, (accent & 0x00FFFFFF) | 0x80000000);
             value.setTextColor(f ? Theme.onAccent : accent);
+            value.setShadowLayer(f ? 0 : Theme.dp(3), 0, 0, (accent & 0x00FFFFFF) | 0x80000000);
         }
 
         @Override
