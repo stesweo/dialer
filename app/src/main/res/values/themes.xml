@@ -1,0 +1,8 @@
+<resources>
+    <!-- The app paints its own background; no preview window. -->
+    <style name="Theme.Dialer" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:colorAccent">#7CF5D0</item>
+    </style>
+</resources>

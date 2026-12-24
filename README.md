@@ -1,22 +1,26 @@
 # Dialer
 
-A phone app for keypad phones (built for the Qin F21 Pro, Android 11+), in the same theme as the
-Launcher: plain black screen, monospace text, D-pad driven.
+A phone app for keypad phones (built for the Qin F21 Pro, Android 11+). Plain Java, no libraries,
+the same LCD look as the Calendar app, with green for calling and red for hanging up.
 
-- Dial by typing; the list filters contacts and call history live
-- Green = call / answer, red = hang up / reject / missed
-- Initial-letter profile icons in lists and on the call screen
-- Incoming / in-call screen: answer, reject, silence, mute, speaker, hold, keypad, end
+Call handling follows the structure of the LineageOS Dialer (an `InCallService` that draws the
+call screen, silence through `TelecomManager`, the default-phone-app role). The code is new and
+much smaller: the original is ~900 files built on AOSP-only tooling.
 
-Keys: 0-9 type · Up/Down select · Left/Right day · OK/Call call · Back delete digit · `*` menu ·
-`#` missed only. Ringing: Call/OK/1 answer, End/Back/2 reject, `#`/3/Volume silence.
+## Keys
+| Where | Keys |
+|---|---|
+| Everywhere | Left/Right: RECENTS / DIAL / CONTACTS - Up/Down: move - OK or Call: call the selected row - Menu: options |
+| Dial, Contacts | 0-9 * #: type (hold 0: +) - names work too, on the letters of the keys - Back: delete |
+| Recents | # : missed calls only |
+| Ringing | OK or Call: answer - End: reject - **Back: silence the ringer, Back again: leave the screen** - Volume: silence |
+| In a call | Up/Down + OK, or the row number - End: hang up - Back: leave the screen (the call goes on; use the notification or the RETURN TO CALL row to come back) |
 
-Set it as the default phone app from the `*` menu or Settings.
+Choose the app as the default phone app from the first row on the Dial tab or from Menu.
 
 ## Build
-GitHub Actions builds an APK on every push to main. Add repo secrets `KEYSTORE_BASE64`,
-`KEYSTORE_PASSWORD`, `KEY_ALIAS` (same key as your other apps) for updatable signed releases.
+GitHub Actions builds an APK on every push to `main`. Add the repo secrets `KEYSTORE_BASE64`,
+`KEYSTORE_PASSWORD`, `KEY_ALIAS` for signed, updatable releases.
 
 ## License
-GPL-3.0-or-later. Derived from the Nine suite (Timo Furrer, https://git.sr.ht/~timofurrer/nine) via
-the NineTailsFlip forks of P9 and nine-core; see LICENSE.
+Apache-2.0 (see LICENSE).

@@ -1,0 +1,58 @@
+plugins {
+    id 'com.android.application'
+}
+
+// CI passes -PversionCode=<run number> so every build is newer than the last one,
+// which is what lets a new APK install over the old one.
+def vCode = (project.findProperty('versionCode') ?: '1').toString().toInteger()
+def vName = (project.findProperty('versionName') ?: '1.0').toString()
+
+android {
+    namespace 'app.qindialer'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'app.qindialer'
+        // Android 11 (LineageOS 18.1) and newer.
+        minSdk 30
+        // Kept at 30 on purpose: simple background-activity and permission rules for a dialer.
+        targetSdk 30
+        versionCode vCode
+        versionName vName
+    }
+
+    signingConfigs {
+        // Only configured when CI (or you) provides a keystore. Every release must be signed
+        // with the SAME key, otherwise Android refuses to install it over the previous one.
+        release {
+            def ks = System.getenv('KEYSTORE_PATH')
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv('KEYSTORE_PASSWORD')
+                keyAlias System.getenv('KEY_ALIAS')
+                keyPassword System.getenv('KEY_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            // Release key when provided; otherwise the debug key (local builds only: a
+            // debug-signed APK cannot be updated by a release-signed one, or vice versa).
+            signingConfig(System.getenv('KEYSTORE_PATH') ? signingConfigs.release : signingConfigs.debug)
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
