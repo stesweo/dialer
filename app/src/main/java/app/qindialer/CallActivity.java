@@ -64,7 +64,7 @@ public class CallActivity extends Activity {
         setShowWhenLocked(true);
         setTurnScreenOn(true);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        getWindow().getDecorView().setBackgroundColor(Theme.surface);
+        Theme.bars(getWindow());
 
         LinearLayout root = Ui.column(this);
         root.setBackgroundColor(Theme.surface);
@@ -73,16 +73,16 @@ public class CallActivity extends Activity {
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setPadding(Theme.dp(6), Theme.dp(4), Theme.dp(6), Theme.dp(10));
-        avatar = new Avatar(this, 68);
+        avatar = new Avatar(this, 100);
         head.addView(avatar);
         LinearLayout col = Ui.column(this);
         col.setPadding(Theme.dp(14), 0, 0, 0);
-        nameView = Ui.text(this, "", 21, Theme.text);
+        nameView = Ui.text(this, "", 32, Theme.text);
         Ui.oneLine(nameView);
-        numberView = Ui.text(this, "", 14, Theme.dim);
+        numberView = Ui.text(this, "", 23, Theme.dim);
         Ui.oneLine(numberView);
         numberView.setPadding(0, Theme.dp(3), 0, 0);
-        stateView = Ui.text(this, "", 16, Theme.call);
+        stateView = Ui.text(this, "", 26, Theme.call);
         stateView.setPadding(0, Theme.dp(6), 0, 0);
         col.addView(nameView);
         col.addView(numberView);
@@ -96,7 +96,7 @@ public class CallActivity extends Activity {
         scroll.addView(rows);
         root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        hint = Ui.text(this, "", 12, Theme.dim);
+        hint = Ui.text(this, "", 20, Theme.dim);
         hint.setGravity(Gravity.CENTER);
         hint.setPadding(0, Theme.dp(8), 0, Theme.dp(4));
         root.addView(hint);

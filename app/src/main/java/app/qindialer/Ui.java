@@ -13,13 +13,14 @@ import android.widget.TextView;
 final class Ui {
     private Ui() {}
 
-    static TextView text(Context c, CharSequence s, float sp, int color) {
+    /** [size] is in reference pixels, see [Theme.px]. */
+    static TextView text(Context c, CharSequence s, float size, int color) {
         TextView t = new TextView(c);
         t.setText(s);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_PX, Theme.textPx(size));
         t.setTextColor(color);
         t.setIncludeFontPadding(false);
-        t.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        t.setTypeface(Typeface.DEFAULT);
         return t;
     }
 
@@ -61,10 +62,10 @@ final class Ui {
             setGravity(Gravity.CENTER_VERTICAL);
             setMinimumHeight(Theme.dp(52));
             setPadding(Theme.dp(14), Theme.dp(10), Theme.dp(14), Theme.dp(10));
-            label = text(c, (number.isEmpty() ? "" : number + "  ") + title, 18, accent);
+            label = text(c, (number.isEmpty() ? "" : number + "  ") + title, 27, accent);
             oneLine(label);
             addView(label, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            value = text(c, val, 14, accent);
+            value = text(c, val, 22, accent);
             addView(value);
             paint();
         }
@@ -75,8 +76,7 @@ final class Ui {
 
         private void paint() {
             boolean f = isFocused();
-            int frame = accent == Theme.text ? Theme.ghost(Theme.text) : accent;
-            setBackground(Theme.shape(f ? accent : Theme.card, f ? Theme.text : frame, f ? 3 : 2, 6));
+            setBackground(Theme.shape(f ? accent : Theme.card, Theme.text, f ? 2 : 0, 26));
             label.setTextColor(f ? Theme.onAccent : accent);
             value.setTextColor(f ? Theme.onAccent : accent);
         }

@@ -6,24 +6,21 @@ import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.view.View;
 
-/** The initial-letter profile icon: a coloured disc with the first letter of the name. */
+/** The initial-letter profile icon: a grey disc with the first letter of the name. */
 final class Avatar extends View {
-    private static final int[] COLORS = {
-            0xFF7CF5D0, 0xFFF5D67C, 0xFFF59CC8, 0xFF9CB8FF, 0xFFC4A0FF, 0xFFFFB27C, 0xFFB8E36B, 0xFF7CD8F5,
-    };
+    private static final int[] GREYS = {0xFF8F8F8F, 0xFF5F5F5F, 0xFF757575};
 
     private final Paint disc = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final int size;
     private String letter = "#";
 
-    Avatar(Context c, float sizeDp) {
+    Avatar(Context c, float sizePx) {
         super(c);
-        size = Theme.dp(sizeDp);
-        ink.setColor(0xFF03110F);
+        size = Theme.px(sizePx);
+        ink.setColor(0xFFFFFFFF);
         ink.setTextAlign(Paint.Align.CENTER);
-        ink.setTypeface(Typeface.MONOSPACE);
-        ink.setFakeBoldText(true);
+        ink.setTypeface(Typeface.DEFAULT);
     }
 
     /** [name] may be null or a bare number: those show "#". */
@@ -44,8 +41,8 @@ final class Avatar extends View {
     }
 
     static int colorFor(String name) {
-        if (name == null || letterFor(name).equals("#")) return 0xFF9AA79B;
-        return COLORS[(name.trim().toLowerCase().hashCode() & 0x7FFFFFFF) % COLORS.length];
+        if (name == null) return GREYS[2];
+        return GREYS[(name.trim().toLowerCase().hashCode() & 0x7FFFFFFF) % GREYS.length];
     }
 
     @Override
@@ -57,7 +54,7 @@ final class Avatar extends View {
     protected void onDraw(Canvas c) {
         float r = size / 2f;
         c.drawCircle(r, r, r, disc);
-        ink.setTextSize(size * 0.52f);
+        ink.setTextSize(size * 0.66f);
         c.drawText(letter, r, r - (ink.descent() + ink.ascent()) / 2f, ink);
     }
 }

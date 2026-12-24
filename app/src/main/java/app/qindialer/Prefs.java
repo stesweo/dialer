@@ -12,7 +12,7 @@ final class Prefs {
 
     /** 0 = dark (LCD backlight), 1 = light, 2 = follow the system. */
     static int theme(Context c) {
-        return sp(c).getInt("theme", 2);
+        return sp(c).getInt("theme", 0);
     }
 
     static void setTheme(Context c, int v) {

@@ -9,12 +9,9 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.provider.CallLog;
 import android.provider.ContactsContract;
-import android.text.format.DateFormat;
-import android.text.format.DateUtils;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -41,6 +38,12 @@ final class Data {
 
     private static volatile List<Contact> contacts = new ArrayList<>();
     private static volatile HashMap<String, String> nameByKey = new HashMap<>();
+    private static volatile HashMap<String, String> labelByKey = new HashMap<>();
+
+    /** "Mobile", "Home" and so on for a saved number, or null. */
+    static String labelFor(String number) {
+        return number == null ? null : labelByKey.get(key(number));
+    }
 
     static boolean has(Context c, String perm) {
         return c.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED;
@@ -55,13 +58,16 @@ final class Data {
         if (!has(c, Manifest.permission.READ_CONTACTS)) return;
         LinkedHashMap<Long, Contact> map = new LinkedHashMap<>();
         HashMap<String, String> names = new HashMap<>();
+        HashMap<String, String> labels = new HashMap<>();
         Cursor q = null;
         try {
             q = c.getContentResolver().query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
                     new String[]{ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
                             ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
                             ContactsContract.CommonDataKinds.Phone.NUMBER,
-                            ContactsContract.CommonDataKinds.Phone.STARRED},
+                            ContactsContract.CommonDataKinds.Phone.STARRED,
+                            ContactsContract.CommonDataKinds.Phone.TYPE,
+                            ContactsContract.CommonDataKinds.Phone.LABEL},
                     null, null, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " COLLATE NOCASE ASC");
             if (q != null) {
                 while (q.moveToNext()) {
@@ -84,7 +90,11 @@ final class Data {
                     boolean dup = false;
                     for (String n : k.numbers) if (key(n).equals(key)) dup = true;
                     if (!dup) k.numbers.add(number.trim());
-                    if (!names.containsKey(key)) names.put(key, k.name);
+                    if (!names.containsKey(key)) {
+                        names.put(key, k.name);
+                        labels.put(key, ContactsContract.CommonDataKinds.Phone
+                                .getTypeLabel(c.getResources(), q.getInt(4), q.getString(5)).toString());
+                    }
                 }
             }
         } catch (RuntimeException ignored) {
@@ -95,6 +105,7 @@ final class Data {
         // Favourites first; the sort is stable, so each group stays in name order.
         Collections.sort(sorted, (a, b) -> Boolean.compare(b.starred, a.starred));
         nameByKey = names;
+        labelByKey = labels;
         contacts = sorted;
     }
 
@@ -282,14 +293,5 @@ final class Data {
         String two = " 20 27 30 31 32 33 34 36 39 40 41 43 44 45 46 47 48 49 51 52 53 54 55 56 57 58"
                 + " 60 61 62 63 64 65 66 81 82 84 86 90 91 92 93 94 95 98 ";
         return d.length() >= 2 && two.contains(" " + d.substring(0, 2) + " ") ? 2 : 3;
-    }
-
-    static String when(Context c, long millis) {
-        Date d = new Date(millis);
-        if (DateUtils.isToday(millis)) return DateFormat.getTimeFormat(c).format(d);
-        if (System.currentTimeMillis() - millis < 6 * DateUtils.DAY_IN_MILLIS) {
-            return android.text.format.DateFormat.format("EEE", d) + " " + DateFormat.getTimeFormat(c).format(d);
-        }
-        return DateFormat.format("d MMM", d).toString();
     }
 }

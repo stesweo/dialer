@@ -3,6 +3,6 @@
     <style name="Theme.Dialer" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowDisablePreview">true</item>
         <item name="android:windowIsTranslucent">true</item>
-        <item name="android:colorAccent">#7CF5D0</item>
+        <item name="android:colorAccent">#A8C7FA</item>
     </style>
 </resources>
