@@ -1,0 +1,138 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
+    <uses-permission android:name="android.permission.WRITE_CALL_LOG" />
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- For ProximityScreenOff's proximity wake lock: the screen goes off against the cheek. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Without it, CallNotifications' setFullScreenIntent is silently dropped and a ringing
+         call on a locked/off screen only gets a notification. Install-time before Android 14; from 14
+         on it's a special app access a calling app qualifies for. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+
+    <!-- required="false": P9 still installs (if uselessly) on a telephony-less device, rather
+         than the Play/F-Droid store filtering it out entirely. -->
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
+
+    <!-- Android 11+ package visibility for ContactHandoff's resolveActivity() checks: without
+         these, "New contact"/"Add to existing contact" would be hidden even with a contacts app
+         installed that handles them. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.INSERT" />
+            <data android:mimeType="vnd.android.cursor.dir/contact" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.INSERT_OR_EDIT" />
+            <data android:mimeType="vnd.android.cursor.item/contact" />
+        </intent>
+    </queries>
+
+    <application
+        android:name=".P9Application"
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:theme="@style/Theme.Nine"
+        android:allowBackup="true">
+
+        <!-- P9's only launcher entry (decision 5, docs/p9-plan.md): the dialer. The DIAL intent
+             filters are what make P9 eligible for RoleManager.ROLE_DIALER at all — the role is
+             only offered to an app with both an ACTION_DIAL activity and an InCallService. -->
+        <activity
+            android:name=".dial.DialerActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:taskAffinity="app.qindialer.dial"
+            android:windowSoftInputMode="stateAlwaysHidden"
+            android:configChanges="keyboardHidden|orientation|screenSize">
+            <intent-filter>
+                <action android:name="android.intent.action.DIAL" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.DIAL" />
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="tel" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Confirmed live on device: Telecom's own missed-call notification opens this
+                 implicit ACTION_VIEW/CONTENT_TYPE intent (CallLog.Calls.CONTENT_TYPE, hardcoded
+                 since a manifest <data> tag can't reference the Kotlin constant), not anything
+                 role- or package-aware. Without this filter it was landing on whatever other
+                 dialer app on the ROM does declare it, instead of P9.
+                 tools:ignore: lint's AppLinkUrlError assumes any ACTION_VIEW filter is a web/app
+                 link missing a scheme+host; this one matches by mimeType, not URL, so there's no
+                 URL to add. -->
+            <intent-filter tools:ignore="AppLinkUrlError">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="vnd.android.cursor.dir/calls" />
+            </intent-filter>
+            <!-- Confirmed live on device: the physical call/send key dispatches this action, a
+                 different one than DIAL above — same story as the missed-call notification, a
+                 plain implicit intent P9 was never a candidate for, so it always landed on the
+                 ROM's other dialer regardless of which app held ROLE_DIALER. -->
+            <intent-filter>
+                <action android:name="android.intent.action.CALL_BUTTON" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".history.CallDetailActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Nine" />
+
+        <activity
+            android:name=".settings.SettingsActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Nine" />
+
+        <!-- Its own taskAffinity for the same reason the dialer activity has one: returning to
+             an in-progress call via the ongoing notification must never resurface the dialer
+             instead. showWhenLocked/turnScreenOn are set at runtime in onCreate (the modern
+             replacement for the deprecated window-flag/manifest-attribute pair). -->
+        <activity
+            android:name=".call.CallActivity"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:taskAffinity="app.qindialer.call"
+            android:theme="@style/Theme.Nine" />
+
+        <!-- IN_CALL_SERVICE_RINGING=false leaves the ringtone to Telecom; P9 only draws the
+             screen. Bound by Telecom only while P9 holds ROLE_DIALER.
+
+             tools:ignore="ForegroundServicePermission": lint wants MANAGE_OWN_CALLS alongside
+             FOREGROUND_SERVICE_PHONE_CALL, but that permission is for self-managed
+             ConnectionService apps (their own VoIP calls outside Telecom's system dialer role)
+             — an InCallService like this one is trusted by Telecom directly once bound, with no
+             extra permission to declare or request. -->
+        <service
+            android:name=".call.P9InCallService"
+            android:exported="true"
+            android:permission="android.permission.BIND_INCALL_SERVICE"
+            android:foregroundServiceType="phoneCall"
+            tools:ignore="ForegroundServicePermission">
+            <meta-data android:name="android.telecom.IN_CALL_SERVICE_UI" android:value="true" />
+            <meta-data android:name="android.telecom.IN_CALL_SERVICE_RINGING" android:value="false" />
+            <intent-filter>
+                <action android:name="android.telecom.InCallService" />
+            </intent-filter>
+        </service>
+
+        <!-- The ongoing-call notification's hang-up action. -->
+        <receiver android:name=".call.DisconnectCallReceiver" android:exported="false" />
+
+    </application>
+</manifest>

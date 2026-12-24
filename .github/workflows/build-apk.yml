@@ -1,0 +1,100 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# One build at a time per ref, so run numbers (= version codes) never race.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write   # needed to create the release
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VERSION_CODE: ${{ github.run_number }}
+      VERSION_NAME: 1.0.${{ github.run_number }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # The repo has no Gradle wrapper; AGP 8.5 needs Gradle 8.7 or newer.
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      # With the three repo secrets set, builds are signed with your fixed release key, which is
+      # what lets each APK install over the previous one. Without them the build still runs, but
+      # is signed with a throwaway debug key: fine for trying it out, never updatable.
+      - name: Prepare signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          S_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          S_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$S_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "::add-mask::$S_PASSWORD"
+            {
+              echo "SIGNED=true"
+              echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks"
+              echo "KEYSTORE_PASSWORD=$S_PASSWORD"
+              echo "KEY_PASSWORD=$S_PASSWORD"
+              echo "KEY_ALIAS=${S_ALIAS:-qinclock}"
+            } >> "$GITHUB_ENV"
+            echo "Signing with the release key from repository secrets"
+          else
+            echo "SIGNED=false" >> "$GITHUB_ENV"
+            echo "::warning::Repo secrets KEYSTORE_BASE64 / KEYSTORE_PASSWORD / KEY_ALIAS are not set. Building with a throwaway debug key: this APK works, but cannot be updated by later builds. Add the secrets to get updatable releases."
+          fi
+
+      - name: Build release APK
+        shell: bash
+        run: |
+          set -o pipefail
+          if ! gradle --no-daemon assembleRelease -PversionCode="$VERSION_CODE" -PversionName="$VERSION_NAME" 2>&1 | tee build.log; then
+            ERRS=$(grep -E '^(e: |.*error:|.*FAILED|.*What went wrong|> )' build.log | head -60 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=Build failed::${ERRS}"
+            exit 1
+          fi
+
+      - name: Verify signature and name the file
+        run: |
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -n1)
+          AS=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n1)
+          "$AS" verify --verbose --print-certs "$APK" | grep -E 'Verifies|Signer #1 certificate SHA-256|v2|v3'
+          mkdir -p dist
+          SUFFIX=""
+          [ "$SIGNED" = "true" ] || SUFFIX="-debugkey"
+          cp "$APK" "dist/Dialer-v${VERSION_NAME}${SUFFIX}.apk"
+          ls -l dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dialer-v${{ env.VERSION_NAME }}
+          path: dist/*.apk
+
+      # Only a properly signed build becomes a release people install updates from.
+      - name: Publish release
+        if: env.SIGNED == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION_NAME" "dist/Dialer-v$VERSION_NAME.apk" \
+            --title "Dialer $VERSION_NAME" \
+            --notes "Build $VERSION_CODE from ${GITHUB_SHA::7}. Installs over the previous release (same signing key, higher version code)." \
+            --target "$GITHUB_SHA" --latest
