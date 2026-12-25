@@ -140,7 +140,8 @@ final class Calls {
         boolean ear = a == null || a.getRoute() == CallAudioState.ROUTE_EARPIECE;
         for (Call c : calls) {
             int s = state(c);
-            if (s == Call.STATE_ACTIVE || s == Call.STATE_DIALING || s == Call.STATE_CONNECTING) want = true;
+            if (s == Call.STATE_ACTIVE || s == Call.STATE_DIALING || s == Call.STATE_CONNECTING
+                    || s == Call.STATE_HOLDING) want = true;
         }
         want &= ear;
         try {

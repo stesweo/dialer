@@ -19,6 +19,9 @@ final class Notif {
     private static final int ID = 1;
     private static final String INCOMING = "incoming", ONGOING = "ongoing";
 
+    /** Set only if the call screen failed to open, so a ringing call is never invisible. */
+    static boolean banner;
+
     static void channels(Context c) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         NotificationChannel in = new NotificationChannel(INCOMING, "Incoming calls", NotificationManager.IMPORTANCE_HIGH);
@@ -43,11 +46,12 @@ final class Notif {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b;
         if (Calls.isRinging(call)) {
-            b = new Notification.Builder(c, INCOMING)
+            // The quiet channel by default: a high one would drop a banner over the call screen.
+            b = new Notification.Builder(c, banner ? INCOMING : ONGOING)
                     .setContentText("Incoming call")
-                    .setFullScreenIntent(open, true)
                     .addAction(new Notification.Action.Builder(0, "Answer", act(c, ACT_ANSWER)).build())
                     .addAction(new Notification.Action.Builder(0, "Decline", act(c, ACT_DECLINE)).build());
+            if (banner) b.setFullScreenIntent(open, true);
         } else {
             b = new Notification.Builder(c, ONGOING)
                     .setContentText("Ongoing call")

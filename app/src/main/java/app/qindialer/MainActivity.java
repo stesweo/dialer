@@ -2,6 +2,7 @@ package app.qindialer;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.Dialog;
 import android.app.NotificationManager;
 import android.app.role.RoleManager;
 import android.content.ClipData;
@@ -12,6 +13,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
+import android.database.Cursor;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
@@ -23,6 +25,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.BlockedNumberContract.BlockedNumbers;
 import android.provider.CallLog;
 import android.provider.ContactsContract;
 import android.provider.Settings;
@@ -43,6 +46,8 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.view.Window;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.AdapterView;
@@ -55,7 +60,10 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.util.ArrayList;
+import java.util.Calendar;
+import java.text.SimpleDateFormat;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * The dialer: Favorites, Recents and Contacts as tabs on Left/Right and a search bar with the
@@ -82,6 +90,7 @@ public class MainActivity extends Activity {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ArrayList<Item> items = new ArrayList<>();
+    private final View[] tabViews = new View[TABS];
     private final ImageView[] tabIcons = new ImageView[TABS];
     private final TextView[] tabNames = new TextView[TABS];
     private TextView typedView, hint;
@@ -98,6 +107,9 @@ public class MainActivity extends Activity {
     private String pendingCall;
     private Data.Contact pendingStar;
     private int returnPos = -1;           // the row to go back to when a menu closes
+    private Runnable back;                // where Back goes from a page inside settings
+    private int settingsPos;
+    private String shown = "";            // which list is on screen, to keep its place on redraws
     private List<Data.Rec> recents = new ArrayList<>();
 
     private final Calls.Listener callListener = new Calls.Listener() {
@@ -119,19 +131,19 @@ public class MainActivity extends Activity {
         root.addView(tabBar());
 
         searchBar = searchBar();
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Theme.px(56));
-        sp.setMargins(Theme.px(10), Theme.px(10), Theme.px(10), Theme.px(4));
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Theme.px(48));
+        sp.setMargins(Theme.px(10), Theme.px(6), Theme.px(10), Theme.px(6));
         root.addView(searchBar, sp);
 
         typedView = Ui.text(this, "", 36, Theme.text);
-        typedView.setPadding(Theme.px(20), Theme.px(20), Theme.px(20), Theme.px(16));
+        typedView.setPadding(Theme.px(16), Theme.px(10), Theme.px(16), Theme.px(10));
         root.addView(typedView);
 
         list = new ListView(this);
         adapter = new ItemAdapter();
         list.setAdapter(adapter);
         list.setDivider(new ColorDrawable(0));
-        list.setDividerHeight(Theme.px(6));
+        list.setDividerHeight(Theme.px(4));
         list.setSelector(Theme.shape(0x226EFAE1, Theme.text, 2.5f, 6));
         list.setDrawSelectorOnTop(true);
         list.setVerticalScrollBarEnabled(false);
@@ -145,7 +157,7 @@ public class MainActivity extends Activity {
         root.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         hint = Ui.text(this, "", 15, Theme.dim);
         hint.setGravity(Gravity.CENTER);
-        hint.setPadding(Theme.px(4), Theme.px(8), Theme.px(4), Theme.px(8));
+        hint.setPadding(Theme.px(4), Theme.px(5), Theme.px(4), Theme.px(5));
         hint.setBackground(Theme.shape(0, Theme.line, 1, 4));
         LinearLayout.LayoutParams hp = Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hp.setMargins(Theme.px(10), Theme.px(4), Theme.px(10), Theme.px(4));
@@ -168,29 +180,28 @@ public class MainActivity extends Activity {
 
     private View tabBar() {
         LinearLayout bar = new LinearLayout(this);
-        bar.setPadding(0, Theme.px(10), 0, Theme.px(6));
+        bar.setPadding(Theme.px(10), Theme.px(6), Theme.px(10), 0);
         String[] names = {"Favorites", "Recents", "Contacts"};
         for (int i = 0; i < TABS; i++) {
-            LinearLayout col = Ui.column(this);
-            col.setGravity(Gravity.CENTER_HORIZONTAL);
+            LinearLayout tabView = new LinearLayout(this);
+            tabView.setGravity(Gravity.CENTER);
             ImageView icon = new ImageView(this);
-            icon.setPadding(0, Theme.px(6), 0, Theme.px(6));
-            col.addView(icon, new LinearLayout.LayoutParams(Theme.px(80), Theme.px(38)));
-            TextView name = Ui.text(this, names[i], 16, Theme.dim);
+            tabView.addView(icon, new LinearLayout.LayoutParams(Theme.px(22), Theme.px(22)));
+            TextView name = Ui.text(this, names[i], 15, Theme.dim);
             Ui.oneLine(name);
-            name.setGravity(Gravity.CENTER);
-            name.setPadding(0, Theme.px(8), 0, 0);
-            col.addView(name);
+            name.setPadding(Theme.px(6), 0, 0, 0);
+            tabView.addView(name);
+            tabViews[i] = tabView;
             tabIcons[i] = icon;
             tabNames[i] = name;
             final int index = i;
-            col.setOnClickListener(v -> {
+            tabView.setOnClickListener(v -> {
                 overlayTitle = null;
                 settingsOpen = false;
                 setTab(index);
             });
-            col.setFocusable(false);
-            bar.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            tabView.setFocusable(false);
+            bar.addView(tabView, new LinearLayout.LayoutParams(0, Theme.px(44), 1f));
         }
         return bar;
     }
@@ -238,10 +249,10 @@ public class MainActivity extends Activity {
                 } catch (RuntimeException e) {
                     Toast.makeText(this, "Voice search is not available", Toast.LENGTH_SHORT).show();
                 }
-            }), new LinearLayout.LayoutParams(Theme.px(56), Theme.px(56)));
+            }), new LinearLayout.LayoutParams(Theme.px(52), Theme.px(48)));
         }
         box.addView(button(R.drawable.ic_more, "Settings", this::openSettings),
-                new LinearLayout.LayoutParams(Theme.px(56), Theme.px(56)));
+                new LinearLayout.LayoutParams(Theme.px(52), Theme.px(48)));
         return box;
     }
 
@@ -260,7 +271,7 @@ public class MainActivity extends Activity {
     /** A touch button; the keypad reaches the same thing through the keys. */
     private ImageView button(int res, String label, Runnable action) {
         ImageView v = icon(res, Theme.dim);
-        v.setPadding(Theme.px(16), Theme.px(16), Theme.px(16), Theme.px(16));
+        v.setPadding(Theme.px(13), Theme.px(12), Theme.px(13), Theme.px(12));
         v.setContentDescription(label);
         v.setOnClickListener(x -> action.run());
         v.setFocusable(false);
@@ -410,9 +421,7 @@ public class MainActivity extends Activity {
         if (k.starred && tab != FAVORITES) it.right = "\u2605";
         it.action = () -> contactMenu(k);
         it.menu = it.action;
-        it.call = () -> {
-            if (k.numbers.size() == 1 || h.byNumber) place(number); else chooseNumber(k);
-        };
+        it.call = () -> place(number);
         return it;
     }
 
@@ -442,8 +451,7 @@ public class MainActivity extends Activity {
         if (calls.size() > 3) sub.append("(" + calls.size() + ") ");
         String label = Data.labelFor(number);
         if (label != null) sub.append(label).append(", ");
-        sub.append(DateUtils.getRelativeTimeSpanString(r.date, System.currentTimeMillis(),
-                DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE));
+        sub.append(when(r.date));
         it.line2 = sub;
 
         if (number != null && !number.isEmpty()) {
@@ -469,6 +477,19 @@ public class MainActivity extends Activity {
         int start = b.length();
         b.append(' ');
         b.setSpan(new ImageSpan(d, ImageSpan.ALIGN_BASELINE), start, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
+
+    /** "5 min. ago" and the like for the past week, then "Dec 16". */
+    private static CharSequence when(long date) {
+        long now = System.currentTimeMillis();
+        if (now - date < DateUtils.WEEK_IN_MILLIS) {
+            return DateUtils.getRelativeTimeSpanString(date, now, DateUtils.MINUTE_IN_MILLIS,
+                    DateUtils.FORMAT_ABBREV_RELATIVE);
+        }
+        Calendar then = Calendar.getInstance();
+        then.setTimeInMillis(date);
+        boolean thisYear = then.get(Calendar.YEAR) == Calendar.getInstance().get(Calendar.YEAR);
+        return new SimpleDateFormat(thisYear ? "MMM d" : "MMM d, yyyy", Locale.US).format(then.getTime());
     }
 
     private static String day(long date) {
@@ -546,7 +567,7 @@ public class MainActivity extends Activity {
             int color = on ? Theme.text : Theme.dim;
             tabIcons[i].setImageResource(icons[i]);
             tabIcons[i].setImageTintList(ColorStateList.valueOf(color));
-            tabIcons[i].setBackground(on ? Theme.shape(Theme.cardHi, Theme.text, 1, 6) : null);
+            tabViews[i].setBackground(on ? Theme.shape(Theme.cardHi, Theme.text, 1, 6) : null);
             tabNames[i].setTextColor(color);
             if (on) Theme.glow(tabNames[i], Theme.text); else tabNames[i].setShadowLayer(0, 0, 0, 0);
         }
@@ -568,6 +589,18 @@ public class MainActivity extends Activity {
         if (overlayTitle != null) hint.setText("OK:select  BACK:close");
         else if (!typed.isEmpty()) hint.setText("OK:more  CALL:call  BACK:del");
         else hint.setText("OK:more  CALL:call  MENU:set");
+        hint.setVisibility(Prefs.on(this, Prefs.HIDE_HINT) ? View.GONE : View.VISIBLE);
+        // A redraw of the same list (new data, a call changing state) keeps the user's place.
+        String screen = overlayTitle != null ? "o:" + overlayTitle : tab + "|" + typed + "|" + query();
+        int pos = list.getSelectedItemPosition();
+        View row = list.getSelectedView();
+        if (row == null) {
+            pos = list.getFirstVisiblePosition();
+            row = list.getChildAt(0);
+        }
+        boolean keep = screen.equals(shown) && row != null && (pos > firstRow() || row.getTop() < 0);
+        int top = row == null ? 0 : row.getTop() - list.getPaddingTop();
+        shown = screen;
         adapter.notifyDataSetChanged();
         // While the search field is being typed in, leave the cursor there.
         if (searchable && search.hasFocus()) {
@@ -575,6 +608,7 @@ public class MainActivity extends Activity {
             return;
         }
         focusList();
+        if (keep && pos < items.size()) list.setSelectionFromTop(pos, top);
     }
 
     /** Puts the cursor on the list, on the first row that can be used. */
@@ -621,6 +655,8 @@ public class MainActivity extends Activity {
         ArrayList<Item> rows = new ArrayList<>();
 
         rows.add(header("Display options"));
+        rows.add(setting("Hint box", Prefs.on(this, Prefs.HIDE_HINT) ? "Hidden" : "Shown",
+                () -> flip(Prefs.HIDE_HINT, false)));
         rows.add(setting("Sort by", Prefs.on(this, Prefs.SORT_LAST) ? "Last name" : "First name",
                 () -> flip(Prefs.SORT_LAST, true)));
         rows.add(setting("Name format", Prefs.on(this, Prefs.NAME_LAST) ? "Last name first" : "First name first",
@@ -645,18 +681,19 @@ public class MainActivity extends Activity {
         rows.add(toggle("Vibrate at 45 seconds", Prefs.VIB_45));
 
         rows.add(header("Calls"));
-        rows.add(link("Quick responses", new Intent(TelecomManager.ACTION_SHOW_RESPOND_VIA_SMS_SETTINGS)));
-        rows.add(link("Calling accounts", new Intent(TelecomManager.ACTION_CHANGE_PHONE_ACCOUNTS)));
-        rows.add(link("Call settings", new Intent(TelecomManager.ACTION_SHOW_CALL_SETTINGS)));
-        rows.add(setting("Blocked numbers", "", () -> {
-            try {
-                startActivity(((TelecomManager) getSystemService(TELECOM_SERVICE)).createManageBlockedNumbersIntent());
-            } catch (RuntimeException e) {
-                unavailable();
-            }
+        rows.add(setting("Calling SIM", simName(), this::nextSim));
+        rows.add(setting("Quick responses", "", () -> {
+            settingsPos = list.getSelectedItemPosition();
+            openReplies();
         }));
-        rows.add(link("Voicemail", new Intent(TelephonyManager.ACTION_CONFIGURE_VOICEMAIL)));
-        rows.add(link("Accessibility", new Intent(TelecomManager.ACTION_SHOW_CALL_ACCESSIBILITY_SETTINGS)));
+        rows.add(setting("Blocked numbers", "", () -> {
+            settingsPos = list.getSelectedItemPosition();
+            openBlocked();
+        }));
+        rows.add(setting("Call voicemail", "", this::callVoicemail));
+        // Forwarding, call waiting, the voicemail number and accessibility belong to Android:
+        // only its own screen can change them, and an app cannot restyle that screen.
+        rows.add(link("Network settings (grey)", new Intent(TelecomManager.ACTION_SHOW_CALL_SETTINGS)));
         rows.add(setting("Default phone app", isDefault() ? "This app" : "Press OK to set", () -> {
             if (!isDefault()) requestRole();
             else Toast.makeText(this, "Already the default", Toast.LENGTH_SHORT).show();
@@ -786,6 +823,164 @@ public class MainActivity extends Activity {
         return it;
     }
 
+    // ---- pages inside settings ----
+
+    private void page(String title, ArrayList<Item> rows) {
+        settingsOpen = false;
+        overlay(title, rows);
+        back = () -> {
+            openSettings();
+            list.setSelection(settingsPos);
+        };
+    }
+
+    private void openReplies() {
+        ArrayList<Item> rows = new ArrayList<>();
+        String[] replies = Prefs.replies(this);
+        for (int i = 0; i < replies.length; i++) {
+            final int index = i;
+            rows.add(setting((i + 1) + "  " + replies[i], "", () -> edit("Quick response", replies[index],
+                    InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, text -> {
+                        Prefs.setReply(this, index, text);
+                        openReplies();
+                    })));
+        }
+        page("Quick responses", rows);
+    }
+
+    private void openBlocked() {
+        ArrayList<Item> rows = new ArrayList<>();
+        try {
+            Cursor q = getContentResolver().query(BlockedNumbers.CONTENT_URI,
+                    new String[]{BlockedNumbers.COLUMN_ID, BlockedNumbers.COLUMN_ORIGINAL_NUMBER}, null, null, null);
+            rows.add(setting("Add a number", "", () -> edit("Block number", "", InputType.TYPE_CLASS_PHONE, text -> {
+                if (!text.isEmpty()) block(text);
+                openBlocked();
+            })));
+            if (q != null) {
+                while (q.moveToNext()) {
+                    final long id = q.getLong(0);
+                    Item blocked = setting(Data.pretty(q.getString(1)), "OK to unblock", () -> {
+                        getContentResolver().delete(ContentUris.withAppendedId(BlockedNumbers.CONTENT_URI, id),
+                                null, null);
+                        openBlocked();
+                    });
+                    blocked.call = () -> {};   // the call key must not unblock
+                    rows.add(blocked);
+                }
+                q.close();
+            }
+        } catch (RuntimeException e) {
+            // Android only lets the default phone app see the list.
+            rows.clear();
+            rows.add(info("Set this as the default phone app first"));
+        }
+        page("Blocked numbers", rows);
+    }
+
+    private void block(String number) {
+        ContentValues v = new ContentValues();
+        v.put(BlockedNumbers.COLUMN_ORIGINAL_NUMBER, number);
+        try {
+            getContentResolver().insert(BlockedNumbers.CONTENT_URI, v);
+        } catch (RuntimeException e) {
+            unavailable();
+        }
+    }
+
+    private interface Saved {
+        void save(String text);
+    }
+
+    /** A one-field editor in the app's own style. */
+    private void edit(String title, String value, int inputType, Saved saved) {
+        Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout box = Ui.column(this);
+        box.setPadding(Theme.px(16), Theme.px(16), Theme.px(16), Theme.px(10));
+        box.addView(Ui.text(this, title, 18, Theme.dim));
+        EditText field = new EditText(this);
+        field.setInputType(inputType);
+        field.setText(value);
+        field.setSelection(field.length());
+        field.setTextColor(Theme.text);
+        field.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        field.setTextSize(TypedValue.COMPLEX_UNIT_PX, Theme.textPx(20));
+        field.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        box.addView(field);
+        Runnable done = () -> {
+            dialog.dismiss();
+            saved.save(field.getText().toString().trim());
+        };
+        field.setOnEditorActionListener((v, action, event) -> {
+            done.run();
+            return true;
+        });
+        Ui.ActionRow ok = new Ui.ActionRow(this, "", "Save", "");
+        ok.setOnClickListener(v -> done.run());
+        box.addView(ok);
+        dialog.setContentView(box);
+        Window w = dialog.getWindow();
+        w.setBackgroundDrawable(Theme.shape(Theme.surface, Theme.text, 1, 6));
+        w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        dialog.show();
+        w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+
+    // ---- SIM and voicemail ----
+
+    private String simLabel(PhoneAccountHandle h, int n) {
+        PhoneAccount pa = ((TelecomManager) getSystemService(TELECOM_SERVICE)).getPhoneAccount(h);
+        return pa != null && pa.getLabel() != null ? pa.getLabel().toString() : "SIM " + n;
+    }
+
+    private String simName() {
+        String sim = Prefs.sim(this);
+        if (sim.equals("ask")) return "Ask each time";
+        List<PhoneAccountHandle> accounts = Calls.accounts(this);
+        for (int i = 0; i < accounts.size(); i++) {
+            if (accounts.get(i).getId().equals(sim)) return simLabel(accounts.get(i), i + 1);
+        }
+        return "Phone default";
+    }
+
+    /** Phone default, then each SIM, then ask. */
+    private void nextSim() {
+        ArrayList<String> choices = new ArrayList<>();
+        choices.add("");
+        for (PhoneAccountHandle h : Calls.accounts(this)) choices.add(h.getId());
+        choices.add("ask");
+        Prefs.setSim(this, choices.get((choices.indexOf(Prefs.sim(this)) + 1) % choices.size()));
+        refreshSettings();
+    }
+
+    /** The SIM to call with, so that calling does not stop at a menu. */
+    private PhoneAccountHandle preferredSim(List<PhoneAccountHandle> accounts) {
+        for (PhoneAccountHandle h : accounts) {
+            if (h.getId().equals(Prefs.sim(this))) return h;
+        }
+        try {
+            PhoneAccountHandle h = ((TelecomManager) getSystemService(TELECOM_SERVICE))
+                    .getDefaultOutgoingPhoneAccount("tel");
+            if (h != null) return h;
+        } catch (SecurityException ignored) {
+        }
+        return accounts.get(0);
+    }
+
+    private void callVoicemail() {
+        if (!Data.has(this, Manifest.permission.CALL_PHONE)) {
+            askPermissions();
+            return;
+        }
+        try {
+            ((TelecomManager) getSystemService(TELECOM_SERVICE))
+                    .placeCall(Uri.fromParts("voicemail", "", null), new Bundle());
+        } catch (RuntimeException e) {
+            unavailable();
+        }
+    }
+
     // ---- menus ----
 
     /** OK on a contact: everything that can be done with them. */
@@ -907,7 +1102,8 @@ public class MainActivity extends Activity {
         if (isDefault()) {
             List<PhoneAccountHandle> accounts = Calls.accounts(this);
             if (accounts.size() > 1) {
-                chooseSim(number, accounts);
+                if (Prefs.sim(this).equals("ask")) chooseSim(number, accounts);
+                else dial(number, preferredSim(accounts));
                 return;
             }
         }
@@ -933,6 +1129,7 @@ public class MainActivity extends Activity {
 
     private void overlay(String title, ArrayList<Item> rows) {
         overlayTitle = title;
+        back = null;
         items.clear();
         items.addAll(rows);
         draw();
@@ -962,18 +1159,6 @@ public class MainActivity extends Activity {
             n++;
         }
         overlay("Call " + Data.pretty(number) + " with", rows);
-    }
-
-    private void chooseNumber(Data.Contact k) {
-        ArrayList<Item> rows = new ArrayList<>();
-        int n = 1;
-        for (final String num : k.numbers) {
-            rows.add(banner(n + "  " + Data.pretty(num), Theme.call, new Runnable() {
-                @Override public void run() { overlayTitle = null; place(num); }
-            }));
-            n++;
-        }
-        overlay(k.name, rows);
     }
 
     private void toggleMissed() {
@@ -1007,7 +1192,9 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (overlayTitle != null) {
+        if (overlayTitle != null && back != null) {
+            back.run();
+        } else if (overlayTitle != null) {
             closeOverlay();
         } else if (!typed.isEmpty()) {
             typed = typed.substring(0, typed.length() - 1);
@@ -1173,14 +1360,14 @@ public class MainActivity extends Activity {
             if (it.accent != 0) {
                 TextView t = Ui.text(c, it.title, 20, it.accent);
                 t.setGravity(Gravity.CENTER);
-                t.setMinHeight(Theme.px(52));
+                t.setMinHeight(Theme.px(48));
                 t.setPadding(Theme.px(12), Theme.px(10), Theme.px(12), Theme.px(10));
                 row.setBackground(Theme.shape(Theme.surface, it.accent, 1, 6));
                 row.addView(t, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
                 return row;
             }
             if (it.header) {
-                row.setPadding(Theme.px(8), Theme.px(10), Theme.px(8), Theme.px(2));
+                row.setPadding(Theme.px(8), Theme.px(8), Theme.px(8), 0);
                 row.addView(Ui.text(c, "// " + it.title, 18, Theme.dim));
                 return row;
             }
@@ -1192,29 +1379,32 @@ public class MainActivity extends Activity {
                 return row;
             }
             row.setBackground(Theme.shape(Theme.surface, Theme.line, 1, 6));
-            row.setMinimumHeight(Theme.px(it.avatar ? 80 : 64));
-            row.setPadding(Theme.px(12), Theme.px(10), Theme.px(it.avatar ? 4 : 12), Theme.px(10));
+            row.setMinimumHeight(Theme.px(it.avatar ? 64 : 48));
+            row.setPadding(Theme.px(10), Theme.px(6), Theme.px(it.avatar ? 2 : 10), Theme.px(6));
             if (it.avatar) {
-                Avatar a = new Avatar(c, 46);
+                Avatar a = new Avatar(c, 42);
                 a.setName(it.avatarName);
                 LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                ap.rightMargin = Theme.px(14);
+                ap.rightMargin = Theme.px(10);
                 row.addView(a, ap);
             }
-            // Long names and values flow onto more lines rather than being cut off.
+            // A short value sits beside its title; anything longer flows underneath.
+            CharSequence value = it.line2 == null ? "" : it.line2;
+            boolean beside = !it.avatar && value.length() > 0 && it.title.length() * 12 + value.length() * 10 <= 410;
             LinearLayout col = Ui.column(c);
-            col.addView(Ui.text(c, it.title, 21, Theme.text));
-            if (it.line2 != null && it.line2.length() > 0) {
-                TextView s2 = Ui.text(c, it.line2, 17, Theme.dim);
-                s2.setPadding(0, Theme.px(6), 0, 0);
+            col.addView(Ui.text(c, it.title, 20, Theme.text));
+            if (!beside && value.length() > 0) {
+                TextView s2 = Ui.text(c, value, 16, Theme.dim);
+                s2.setPadding(0, Theme.px(4), 0, 0);
                 col.addView(s2);
             }
             row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            if (it.right != null) row.addView(Ui.text(c, it.right, 17, Theme.dim));
+            if (beside) row.addView(Ui.text(c, value, 16, Theme.dim));
+            if (it.right != null) row.addView(Ui.text(c, it.right, 16, Theme.dim));
             if (it.avatar && it.call != null) {
                 final Runnable call = it.call;
                 row.addView(button(R.drawable.ic_call, "Call", call),
-                        new LinearLayout.LayoutParams(Theme.px(56), Theme.px(56)));
+                        new LinearLayout.LayoutParams(Theme.px(52), Theme.px(48)));
             }
             return row;
         }

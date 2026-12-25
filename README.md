@@ -20,9 +20,10 @@ Choose the app as the default phone app from the banner above any list or from s
 
 ## Settings
 Modelled on the LineageOS Dialer's: sort order and name format, ringtone, ring vibration, dialpad
-tones, do not disturb and vibrations during calls, and links to the system's quick response, calling
-account, call, blocked number, voicemail and accessibility screens. Call recording and number lookup
-are left out.
+tones, do not disturb and vibrations during calls, and a switch to hide the hint box. Calling SIM,
+quick responses, blocked numbers and voicemail are in the app's own style; "Network settings" opens
+Android's screen (forwarding, call waiting and so on), which an app cannot restyle. Call recording
+and number lookup are left out.
 
 ## Build
 GitHub Actions builds an APK on every push to `main`. Add the repo secrets `KEYSTORE_BASE64`,

@@ -40,53 +40,39 @@ final class Ui {
         return new LinearLayout.LayoutParams(w, h);
     }
 
-    static LinearLayout.LayoutParams rowLp() {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        p.topMargin = Theme.dp(8);
-        return p;
-    }
-
     /**
-     * A big, focusable action row: "1  ANSWER". [accent] is its frame and text colour; when the
-     * D-pad cursor lands on it, it fills solid with that colour. DPAD_CENTER / Enter clicks it.
+     * A plain, focusable row of the call screen: "1  Mute        off". No frame; the D-pad
+     * cursor is shown by a faint fill. DPAD_CENTER / Enter clicks it.
      */
     static final class ActionRow extends LinearLayout {
-        private final int accent;
-        private final TextView label, value;
+        private final TextView value;
 
-        ActionRow(Context c, int accent, String number, String title, String val) {
+        ActionRow(Context c, String number, String title, String val) {
             super(c);
-            this.accent = accent;
             setFocusable(true);
             setClickable(true);
+            setDefaultFocusHighlightEnabled(false);
             setGravity(Gravity.CENTER_VERTICAL);
-            setMinimumHeight(Theme.dp(52));
-            setPadding(Theme.dp(14), Theme.dp(10), Theme.dp(14), Theme.dp(10));
-            label = text(c, (number.isEmpty() ? "" : number + "  ") + title, 22, accent);
-            addView(label, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            value = text(c, val, 18, accent);
+            setMinimumHeight(Theme.px(56));
+            setPadding(Theme.px(16), Theme.px(8), Theme.px(16), Theme.px(8));
+            if (!number.isEmpty()) {
+                TextView n = text(c, number, 21, Theme.dim);
+                addView(n, new LayoutParams(Theme.px(40), ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+            addView(text(c, title, 23, Theme.text),
+                    new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            value = text(c, val, 20, Theme.dim);
             addView(value);
-            paint();
         }
 
         void setValue(String v) {
             value.setText(v);
         }
 
-        private void paint() {
-            boolean f = isFocused();
-            setBackground(Theme.shape(f ? accent : Theme.surface, f ? Theme.text : accent, f ? 2.5f : 1, 6));
-            label.setTextColor(f ? Theme.onAccent : accent);
-            label.setShadowLayer(f ? 0 : Theme.dp(3), 0, 0, (accent & 0x00FFFFFF) | 0x80000000);
-            value.setTextColor(f ? Theme.onAccent : accent);
-            value.setShadowLayer(f ? 0 : Theme.dp(3), 0, 0, (accent & 0x00FFFFFF) | 0x80000000);
-        }
-
         @Override
         protected void onFocusChanged(boolean gained, int direction, Rect previouslyFocusedRect) {
             super.onFocusChanged(gained, direction, previouslyFocusedRect);
-            paint();
+            setBackgroundColor(gained ? Theme.cardHi : 0);
         }
     }
 }

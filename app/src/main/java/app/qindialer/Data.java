@@ -68,7 +68,8 @@ final class Data {
                             ContactsContract.CommonDataKinds.Phone.STARRED,
                             ContactsContract.CommonDataKinds.Phone.TYPE,
                             ContactsContract.CommonDataKinds.Phone.LABEL,
-                            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME_ALTERNATIVE},
+                            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME_ALTERNATIVE,
+                            ContactsContract.CommonDataKinds.Phone.IS_SUPER_PRIMARY},
                     null, null, (Prefs.on(c, Prefs.SORT_LAST) ? ContactsContract.CommonDataKinds.Phone.SORT_KEY_ALTERNATIVE
                             : ContactsContract.CommonDataKinds.Phone.SORT_KEY_PRIMARY) + " COLLATE LOCALIZED ASC");
             if (q != null) {
@@ -91,7 +92,8 @@ final class Data {
                     String key = key(number);
                     boolean dup = false;
                     for (String n : k.numbers) if (key(n).equals(key)) dup = true;
-                    if (!dup) k.numbers.add(number.trim());
+                    // The contact's default number goes first: it is the one the call button dials.
+                    if (!dup) k.numbers.add(q.getInt(7) != 0 ? 0 : k.numbers.size(), number.trim());
                     if (!names.containsKey(key)) {
                         names.put(key, k.name);
                         labels.put(key, ContactsContract.CommonDataKinds.Phone

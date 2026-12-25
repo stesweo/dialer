@@ -1,10 +1,15 @@
 package app.qindialer;
 
 import android.app.Activity;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.telecom.Call;
+import android.telecom.CallAudioState;
 import android.telecom.PhoneAccount;
 import android.telecom.PhoneAccountHandle;
 import android.telecom.TelecomManager;
@@ -19,7 +24,6 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.util.ArrayList;
-import java.util.List;
 import java.util.Locale;
 
 /**
@@ -32,9 +36,23 @@ import java.util.Locale;
  */
 @SuppressWarnings("deprecation")
 public class CallActivity extends Activity {
+    /** Whether this screen has come up for the current call. */
+    static boolean appeared;
+
+    private SensorManager sensors;
+    private Sensor proximity;
+    private View cover;          // black, over everything, while the front sensor is covered
+    private boolean near;
+    private final SensorEventListener sensorListener = new SensorEventListener() {
+        @Override public void onSensorChanged(SensorEvent e) {
+            near = e.values[0] < Math.min(e.sensor.getMaximumRange(), 5f);
+            updateCover();
+        }
+
+        @Override public void onAccuracyChanged(Sensor s, int accuracy) {}
+    };
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private Avatar avatar;
-    private TextView nameView, numberView, stateView, hint;
+    private TextView nameView, numberView, stateView;
     private LinearLayout rows;
     private ScrollView scroll;
 
@@ -68,37 +86,32 @@ public class CallActivity extends Activity {
 
         LinearLayout root = Ui.column(this);
         root.setBackgroundColor(Theme.surface);
-        root.setPadding(Theme.dp(14), Theme.dp(14), Theme.dp(14), Theme.dp(6));
+        root.setPadding(Theme.px(14), Theme.px(40), Theme.px(14), Theme.px(8));
 
-        LinearLayout head = new LinearLayout(this);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setPadding(Theme.dp(6), Theme.dp(4), Theme.dp(6), Theme.dp(10));
-        avatar = new Avatar(this, 100);
-        head.addView(avatar);
-        LinearLayout col = Ui.column(this);
-        col.setPadding(Theme.dp(14), 0, 0, 0);
-        nameView = Ui.text(this, "", 28, Theme.text);
-        numberView = Ui.text(this, "", 23, Theme.dim);
-        numberView.setPadding(0, Theme.dp(3), 0, 0);
-        stateView = Ui.text(this, "", 26, Theme.call);
-        stateView.setPadding(0, Theme.dp(6), 0, 0);
-        col.addView(nameView);
-        col.addView(numberView);
-        col.addView(stateView);
-        head.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        root.addView(head);
+        nameView = Ui.text(this, "", 32, Theme.text);
+        numberView = Ui.text(this, "", 18, Theme.dim);
+        numberView.setPadding(0, Theme.px(8), 0, 0);
+        stateView = Ui.text(this, "", 22, Theme.dim);
+        stateView.setPadding(0, Theme.px(16), 0, Theme.px(28));
+        for (TextView t : new TextView[]{nameView, numberView, stateView}) {
+            t.setGravity(Gravity.CENTER);
+            root.addView(t);
+        }
 
         scroll = new ScrollView(this);
-        scroll.setFillViewport(false);
         rows = Ui.column(this);
         scroll.addView(rows);
         root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        hint = Ui.text(this, "", 20, Theme.dim);
-        hint.setGravity(Gravity.CENTER);
-        hint.setPadding(0, Theme.dp(8), 0, Theme.dp(4));
-        root.addView(hint);
         setContentView(root);
+
+        cover = new View(this);
+        cover.setBackgroundColor(0xFF000000);
+        cover.setClickable(true);      // swallows touches from a cheek or ear
+        cover.setVisibility(View.GONE);
+        addContentView(cover, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        sensors = (SensorManager) getSystemService(SENSOR_SERVICE);
+        proximity = sensors.getDefaultSensor(Sensor.TYPE_PROXIMITY);
     }
 
     @Override
@@ -106,6 +119,11 @@ public class CallActivity extends Activity {
         super.onResume();
         Calls.addListener(listener);
         handler.post(tick);
+        appeared = true;
+        if (proximity != null) sensors.registerListener(sensorListener, proximity, SensorManager.SENSOR_DELAY_NORMAL);
+        Notif.banner = false;
+        if (Calls.primary() != null) Notif.update(this);
+        Calls.fire();                  // also takes the proximity screen-off lock
         render();
     }
 
@@ -114,6 +132,24 @@ public class CallActivity extends Activity {
         super.onPause();
         Calls.removeListener(listener);
         handler.removeCallbacks(tick);
+        sensors.unregisterListener(sensorListener);
+        near = false;
+        updateCover();
+    }
+
+    /** Dark screen, lowest backlight and no system bars while held to the ear. */
+    private void updateCover() {
+        Call call = Calls.primary();
+        CallAudioState audio = Calls.audio();
+        boolean on = near && call != null && !Calls.isRinging(call)
+                && (audio == null || audio.getRoute() == CallAudioState.ROUTE_EARPIECE);
+        if (on == (cover.getVisibility() == View.VISIBLE)) return;
+        cover.setVisibility(on ? View.VISIBLE : View.GONE);
+        WindowManager.LayoutParams p = getWindow().getAttributes();
+        p.screenBrightness = on ? 0f : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+        getWindow().setAttributes(p);
+        getWindow().getDecorView().setSystemUiVisibility(on ? View.SYSTEM_UI_FLAG_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY : 0);
     }
 
     // ---- drawing ----
@@ -132,11 +168,10 @@ public class CallActivity extends Activity {
         String number = Calls.number(call);
         String name = Calls.name(this, call);
         nameView.setText(name != null ? name : Data.pretty(number));
-        numberView.setText(name != null ? Data.pretty(number) : (Calls.calls.size() > 1 ? Calls.calls.size() + " calls" : ""));
-        avatar.setName(name);
+        numberView.setText(Calls.calls.size() > 1 ? Calls.calls.size() + " calls" : "");
+        numberView.setVisibility(Calls.calls.size() > 1 ? View.VISIBLE : View.GONE);
 
         ArrayList<String> labels = new ArrayList<>();
-        ArrayList<Integer> accents = new ArrayList<>();
         ArrayList<String> values = new ArrayList<>();
         actions.clear();
         final int s = Calls.state(call);
@@ -144,19 +179,14 @@ public class CallActivity extends Activity {
         final Call c = call;
 
         if (s == Call.STATE_RINGING && replying) {
-            List<String> replies = c.getCannedTextResponses();
-            if (replies == null || replies.isEmpty()) {
-                replies = java.util.Arrays.asList("Can't talk right now. What's up?", "I'll call you right back.",
-                        "I'll call you later.", "Can't talk right now. Call me later?");
+            for (final String reply : Prefs.replies(this)) {
+                add(labels, values, reply, "", () -> c.reject(true, reply));
             }
-            for (final String reply : replies) {
-                add(labels, accents, values, actions, reply, Theme.text, "", () -> c.reject(true, reply));
-            }
-            add(labels, accents, values, actions, "BACK", Theme.hang, "", () -> { replying = false; rows.removeAllViews(); focusIndex = 0; render(); });
+            add(labels, values, "Back", "", () -> { replying = false; rows.removeAllViews(); focusIndex = 0; render(); });
         } else if (s == Call.STATE_RINGING) {
-            add(labels, accents, values, actions, "ANSWER", Theme.call, "", () -> c.answer(VideoProfile.STATE_AUDIO_ONLY));
-            add(labels, accents, values, actions, "REJECT", Theme.hang, "", () -> c.reject(false, null));
-            add(labels, accents, values, actions, "REPLY BY SMS", Theme.text, "", () -> {
+            add(labels, values, "Answer", "", () -> c.answer(VideoProfile.STATE_AUDIO_ONLY));
+            add(labels, values, "Reject", "", () -> c.reject(false, null));
+            add(labels, values, "Reply by SMS", "", () -> {
                 silence();
                 replying = true;
                 rows.removeAllViews();
@@ -164,40 +194,41 @@ public class CallActivity extends Activity {
                 render();
             });
             if (other != null && Calls.state(other) != Call.STATE_RINGING) {
-                add(labels, accents, values, actions, "END & ANSWER", Theme.call, "", () -> {
+                add(labels, values, "End & answer", "", () -> {
                     other.disconnect();
                     c.answer(VideoProfile.STATE_AUDIO_ONLY);
                 });
             }
-            if (!silenced) add(labels, accents, values, actions, "SILENCE", Theme.text, "", this::silence);
+            if (!silenced) add(labels, values, "Silence", "", this::silence);
         } else if (s == Call.STATE_SELECT_PHONE_ACCOUNT) {
             TelecomManager tm = (TelecomManager) getSystemService(TELECOM_SERVICE);
             int n = 1;
             for (final PhoneAccountHandle h : Calls.accounts(this)) {
                 PhoneAccount pa = tm.getPhoneAccount(h);
                 String label = pa != null && pa.getLabel() != null ? pa.getLabel().toString() : "SIM";
-                add(labels, accents, values, actions, "SIM " + n + "  " + label, Theme.call, "", () -> c.phoneAccountSelected(h, false));
+                add(labels, values, "SIM " + n + "  " + label, "", () -> c.phoneAccountSelected(h, false));
                 n++;
             }
-            add(labels, accents, values, actions, "CANCEL", Theme.hang, "", c::disconnect);
+            add(labels, values, "Cancel", "", c::disconnect);
         } else if (keypad) {
-            add(labels, accents, values, actions, "CLOSE KEYPAD", Theme.text, "", () -> { keypad = false; typed = ""; render(); });
-            add(labels, accents, values, actions, "END CALL", Theme.hang, "", c::disconnect);
+            add(labels, values, "Close keypad", "", () -> { keypad = false; typed = ""; render(); });
+            add(labels, values, "End call", "", c::disconnect);
         } else {
-            add(labels, accents, values, actions, "MUTE", Theme.text, Calls.muted() ? "ON" : "OFF", () -> { Calls.setMuted(!Calls.muted()); });
-            add(labels, accents, values, actions, "AUDIO", Theme.text, Calls.routeLabel(), Calls::cycleRoute);
-            if (s == Call.STATE_ACTIVE || s == Call.STATE_HOLDING) {
-                if (c.getDetails().can(Call.Details.CAPABILITY_HOLD) || c.getDetails().can(Call.Details.CAPABILITY_SUPPORT_HOLD)) {
-                    add(labels, accents, values, actions, "HOLD", Theme.text, s == Call.STATE_HOLDING ? "ON" : "OFF", () -> {
-                        if (Calls.state(c) == Call.STATE_HOLDING) c.unhold(); else c.hold();
-                    });
-                }
+            add(labels, values, "Mute", Calls.muted() ? "on" : "off", () -> Calls.setMuted(!Calls.muted()));
+            add(labels, values, "Speaker", Calls.routeLabel().toLowerCase(Locale.US), Calls::cycleRoute);
+            add(labels, values, "Keypad", "", () -> { keypad = true; typed = ""; render(); });
+            add(labels, values, "End call", "", c::disconnect);
+            // Extras go after the four fixed rows, so their numbers never move.
+            if ((s == Call.STATE_ACTIVE || s == Call.STATE_HOLDING)
+                    && (c.getDetails().can(Call.Details.CAPABILITY_HOLD)
+                    || c.getDetails().can(Call.Details.CAPABILITY_SUPPORT_HOLD))) {
+                add(labels, values, "Hold", s == Call.STATE_HOLDING ? "on" : "off", () -> {
+                    if (Calls.state(c) == Call.STATE_HOLDING) c.unhold(); else c.hold();
+                });
             }
             if (other != null && Calls.state(other) == Call.STATE_HOLDING) {
-                add(labels, accents, values, actions, "SWAP CALLS", Theme.text, "", other::unhold);
+                add(labels, values, "Swap calls", "", other::unhold);
             }
-            add(labels, accents, values, actions, "KEYPAD", Theme.text, "", () -> { keypad = true; typed = ""; render(); });
-            add(labels, accents, values, actions, "END CALL", Theme.hang, "", c::disconnect);
         }
 
         // Rebuild only when the set of rows changes, so the cursor does not jump every second.
@@ -211,10 +242,11 @@ public class CallActivity extends Activity {
             rows.removeAllViews();
             for (int i = 0; i < labels.size(); i++) {
                 final int idx = i;
-                String num = labels.size() > 9 ? "" : String.valueOf(i + 1);
-                Ui.ActionRow r = new Ui.ActionRow(this, accents.get(i), num, labels.get(i), values.get(i));
+                // With the keypad open the number keys send tones, so its rows are not numbered.
+                String num = keypad || labels.size() > 9 ? "" : String.valueOf(i + 1);
+                Ui.ActionRow r = new Ui.ActionRow(this, num, labels.get(i), values.get(i));
                 r.setOnClickListener(v -> { focusIndex = idx; actions.get(idx).run(); });
-                rows.addView(r, Ui.rowLp());
+                rows.addView(r, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             }
             View f = rows.getChildAt(Math.max(0, focusIndex));
             if (f != null) f.requestFocus();
@@ -224,15 +256,13 @@ public class CallActivity extends Activity {
             }
         }
         updateState();
-        updateHint(s);
+        updateCover();
     }
 
-    private static void add(ArrayList<String> l, ArrayList<Integer> a, ArrayList<String> v, ArrayList<Runnable> r,
-                            String label, int accent, String value, Runnable action) {
+    private void add(ArrayList<String> l, ArrayList<String> v, String label, String value, Runnable action) {
         l.add(label);
-        a.add(accent);
         v.add(value);
-        r.add(action);
+        actions.add(action);
     }
 
     private void updateState() {
@@ -240,35 +270,29 @@ public class CallActivity extends Activity {
         if (call == null) return;
         int s = Calls.state(call);
         String t;
-        int color = Theme.text;
         switch (s) {
             case Call.STATE_RINGING:
-                t = silenced ? "RINGER SILENCED" : "INCOMING CALL";
-                color = silenced ? Theme.dim : Theme.call;
+                t = silenced ? "Ringer silenced" : "Incoming call";
                 break;
             case Call.STATE_DIALING:
             case Call.STATE_CONNECTING:
-                t = "CALLING...";
+                t = "Calling...";
                 break;
             case Call.STATE_SELECT_PHONE_ACCOUNT:
-                t = "CHOOSE A SIM";
+                t = "Choose a SIM";
                 break;
             case Call.STATE_HOLDING:
-                t = "ON HOLD " + elapsed(call);
-                color = Theme.dim;
+                t = "On hold " + elapsed(call);
                 break;
             case Call.STATE_DISCONNECTING:
             case Call.STATE_DISCONNECTED:
-                t = "CALL ENDED";
-                color = Theme.hang;
+                t = "Call ended";
                 break;
             default:
                 t = elapsed(call);
-                color = Theme.call;
         }
         if (keypad && !typed.isEmpty()) t = typed;
         stateView.setText(t);
-        stateView.setTextColor(color);
     }
 
     private String elapsed(Call c) {
@@ -277,16 +301,6 @@ public class CallActivity extends Activity {
         long sec = Math.max(0, (System.currentTimeMillis() - t) / 1000);
         if (sec >= 3600) return String.format(Locale.US, "%d:%02d:%02d", sec / 3600, sec / 60 % 60, sec % 60);
         return String.format(Locale.US, "%02d:%02d", sec / 60, sec % 60);
-    }
-
-    private void updateHint(int s) {
-        if (s == Call.STATE_RINGING) {
-            hint.setText(silenced ? "OK answer  END reject  BACK leave" : "OK answer  END reject  BACK silence");
-        } else if (keypad) {
-            hint.setText("0-9 * # send tones  BACK close");
-        } else {
-            hint.setText("OK select  END hang up  BACK leave");
-        }
     }
 
     // ---- keys ----

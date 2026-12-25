@@ -1,6 +1,8 @@
 package app.qindialer;
 
 import android.content.Intent;
+import android.os.Handler;
+import android.os.Looper;
 import android.telecom.Call;
 import android.telecom.CallAudioState;
 import android.telecom.InCallService;
@@ -9,6 +11,14 @@ import android.telecom.InCallService;
 @SuppressWarnings("deprecation")
 public class CallService extends InCallService {
     private InCall inCall;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable screenCheck = () -> {
+        Call call = Calls.primary();
+        if (!CallActivity.appeared && call != null && Calls.isRinging(call)) {
+            Notif.banner = true;
+            Notif.update(this);
+        }
+    };
     private final Calls.Listener notifier = new Calls.Listener() {
         @Override public void changed() {
             Notif.update(CallService.this);
@@ -27,6 +37,7 @@ public class CallService extends InCallService {
 
     @Override
     public void onDestroy() {
+        handler.removeCallbacks(screenCheck);
         Calls.removeListener(notifier);
         inCall.stop();
         if (Calls.service == this) Calls.service = null;
@@ -36,8 +47,12 @@ public class CallService extends InCallService {
 
     @Override
     public void onCallAdded(Call call) {
+        CallActivity.appeared = false;
+        Notif.banner = false;
         Calls.add(call);
         showScreen();
+        handler.removeCallbacks(screenCheck);
+        handler.postDelayed(screenCheck, 2000);
     }
 
     @Override
