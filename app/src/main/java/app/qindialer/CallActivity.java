@@ -251,6 +251,10 @@ public class CallActivity extends Activity {
                 // With the keypad open the number keys send tones, so its rows are not numbered.
                 String num = keypad || labels.size() > 9 ? "" : String.valueOf(i + 1);
                 Ui.ActionRow r = new Ui.ActionRow(this, num, labels.get(i), values.get(i));
+                if (s == Call.STATE_RINGING && !replying) {
+                    if (labels.get(i).equals("Answer")) r.setAccent(Theme.green);
+                    if (labels.get(i).equals("Reject")) r.setAccent(Theme.red);
+                }
                 r.setOnClickListener(v -> { focusIndex = idx; actions.get(idx).run(); });
                 rows.addView(r, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             }

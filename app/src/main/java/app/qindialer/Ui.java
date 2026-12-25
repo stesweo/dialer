@@ -45,6 +45,7 @@ final class Ui {
      */
     static final class ActionRow extends LinearLayout {
         private final TextView number, label, value;
+        private int accent;         // 0: the usual teal
 
         ActionRow(Context c, String num, String title, String val) {
             super(c);
@@ -77,12 +78,19 @@ final class Ui {
             value.setPadding(Theme.px(12), Theme.px(12), v.isEmpty() ? 0 : Theme.px(12), Theme.px(12));
         }
 
+        /** Gives the option its own colour, for Answer and Reject. */
+        void setAccent(int color) {
+            accent = color;
+            paint(isFocused());
+        }
+
         private void paint(boolean on) {
             for (TextView t : new TextView[]{number, label, value}) {
                 if (t == null) continue;
                 // Unselected rows step back, so the glowing one stands out.
-                t.setTextColor(on ? Theme.text : t == label ? Theme.dim : Theme.line);
-                t.setShadowLayer(on ? Theme.px(14) : 0, 0, 0, Theme.text);
+                int lit = accent != 0 ? accent : Theme.text;
+                t.setTextColor(t == label && accent != 0 ? accent : on ? lit : t == label ? Theme.dim : Theme.line);
+                t.setShadowLayer(on ? Theme.px(14) : 0, 0, 0, lit);
             }
         }
 

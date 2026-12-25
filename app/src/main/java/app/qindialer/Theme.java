@@ -19,6 +19,9 @@ final class Theme {
     static final int dim = 0xFF43B8A6;
     static final int line = 0xFF1B6E62;
     static final int onAccent = 0xFF000000;
+    /** Answer and reject on the incoming-call screen. */
+    static final int green = 0xFF5CFF6A;
+    static final int red = 0xFFFF4D4D;
     /** Call / answer, and hang up / reject. */
     static final int call = 0xFF6EFAE1;
     static final int hang = 0xFFFF8A70;
