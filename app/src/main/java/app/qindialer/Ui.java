@@ -2,7 +2,6 @@ package app.qindialer;
 
 import android.content.Context;
 import android.graphics.Rect;
-import android.graphics.Typeface;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -20,7 +19,7 @@ final class Ui {
         t.setTextSize(TypedValue.COMPLEX_UNIT_PX, Theme.textPx(size));
         t.setTextColor(color);
         t.setIncludeFontPadding(false);
-        t.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        t.setTypeface(Theme.bold);
         if (color == Theme.text || color == Theme.hang) Theme.glow(t, color);
         return t;
     }
@@ -41,38 +40,56 @@ final class Ui {
     }
 
     /**
-     * A plain, focusable row of the call screen: "1  Mute        off". No frame; the D-pad
-     * cursor is shown by a faint fill. DPAD_CENTER / Enter clicks it.
+     * A plain row of the call screen: "1  Mute        off". No frame or bar: the option under
+     * the D-pad cursor glows. DPAD_CENTER / Enter clicks it.
      */
     static final class ActionRow extends LinearLayout {
-        private final TextView value;
+        private final TextView number, label, value;
 
-        ActionRow(Context c, String number, String title, String val) {
+        ActionRow(Context c, String num, String title, String val) {
             super(c);
             setFocusable(true);
             setClickable(true);
             setDefaultFocusHighlightEnabled(false);
+            setClipChildren(false);
             setGravity(Gravity.CENTER_VERTICAL);
             setMinimumHeight(Theme.px(56));
-            setPadding(Theme.px(16), Theme.px(8), Theme.px(16), Theme.px(8));
-            if (!number.isEmpty()) {
-                TextView n = text(c, number, 21, Theme.dim);
-                addView(n, new LayoutParams(Theme.px(40), ViewGroup.LayoutParams.WRAP_CONTENT));
-            }
-            addView(text(c, title, 23, Theme.text),
-                    new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            value = text(c, val, 20, Theme.dim);
+            setPadding(Theme.px(8), 0, Theme.px(8), 0);
+            // The padding around each word is room for its glow.
+            number = num.isEmpty() ? null : part(c, num, Theme.line);
+            if (number != null) addView(number, new LayoutParams(Theme.px(46), ViewGroup.LayoutParams.WRAP_CONTENT));
+            label = part(c, title, Theme.text);
+            addView(label, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            value = part(c, val, Theme.line);
             addView(value);
+            paint(false);
+        }
+
+        private static TextView part(Context c, String s, int color) {
+            TextView t = text(c, s, 27, color);
+            t.setTypeface(Theme.regular);
+            t.setPadding(Theme.px(12), Theme.px(12), s.isEmpty() ? 0 : Theme.px(12), Theme.px(12));
+            return t;
         }
 
         void setValue(String v) {
             value.setText(v);
+            value.setPadding(Theme.px(12), Theme.px(12), v.isEmpty() ? 0 : Theme.px(12), Theme.px(12));
+        }
+
+        private void paint(boolean on) {
+            for (TextView t : new TextView[]{number, label, value}) {
+                if (t == null) continue;
+                // Unselected rows step back, so the glowing one stands out.
+                t.setTextColor(on ? Theme.text : t == label ? Theme.dim : Theme.line);
+                t.setShadowLayer(on ? Theme.px(14) : 0, 0, 0, Theme.text);
+            }
         }
 
         @Override
         protected void onFocusChanged(boolean gained, int direction, Rect previouslyFocusedRect) {
             super.onFocusChanged(gained, direction, previouslyFocusedRect);
-            setBackgroundColor(gained ? Theme.cardHi : 0);
+            paint(gained);
         }
     }
 }

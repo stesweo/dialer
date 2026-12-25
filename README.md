@@ -30,6 +30,7 @@ GitHub Actions builds an APK on every push to `main`. Add the repo secrets `KEYS
 `KEYSTORE_PASSWORD`, `KEY_ALIAS` for signed, updatable releases.
 
 ## License
-Icons are Material Icons (Apache-2.0).
+Icons are Material Icons (Apache-2.0). The font is Cascadia Mono by Microsoft (SIL Open Font
+License, `app/src/main/assets/OFL.txt`).
 
 Apache-2.0 (see LICENSE).

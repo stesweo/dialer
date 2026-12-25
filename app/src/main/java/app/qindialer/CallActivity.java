@@ -81,18 +81,22 @@ public class CallActivity extends Activity {
         Theme.init(this);
         setShowWhenLocked(true);
         setTurnScreenOn(true);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        // Full screen, so the layout has the whole 480x640 to sit in.
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                | WindowManager.LayoutParams.FLAG_FULLSCREEN);
         Theme.bars(getWindow());
 
         LinearLayout root = Ui.column(this);
         root.setBackgroundColor(Theme.surface);
-        root.setPadding(Theme.px(14), Theme.px(40), Theme.px(14), Theme.px(8));
+        root.setPadding(Theme.px(14), Theme.px(71), Theme.px(14), Theme.px(8));
 
-        nameView = Ui.text(this, "", 32, Theme.text);
+        nameView = Ui.text(this, "", 38, Theme.text);
+        nameView.setShadowLayer(0, 0, 0, 0);      // bright, but only the selected option glows
         numberView = Ui.text(this, "", 18, Theme.dim);
         numberView.setPadding(0, Theme.px(8), 0, 0);
-        stateView = Ui.text(this, "", 22, Theme.dim);
-        stateView.setPadding(0, Theme.px(16), 0, Theme.px(28));
+        stateView = Ui.text(this, "", 27, Theme.dim);
+        stateView.setTypeface(Theme.regular);
+        stateView.setPadding(0, Theme.px(25), 0, Theme.px(40));
         for (TextView t : new TextView[]{nameView, numberView, stateView}) {
             t.setGravity(Gravity.CENTER);
             root.addView(t);
@@ -100,6 +104,8 @@ public class CallActivity extends Activity {
 
         scroll = new ScrollView(this);
         rows = Ui.column(this);
+        rows.setClipChildren(false);
+        scroll.setClipChildren(false);
         scroll.addView(rows);
         root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         setContentView(root);

@@ -14,7 +14,6 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.database.Cursor;
-import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.media.AudioManager;
@@ -221,7 +220,7 @@ public class MainActivity extends Activity {
                 | EditorInfo.IME_FLAG_NO_FULLSCREEN);
         search.setHint("Search contacts");
         search.setTextSize(TypedValue.COMPLEX_UNIT_PX, Theme.textPx(20));
-        search.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        search.setTypeface(Theme.bold);
         Theme.glow(search, Theme.text);
         search.setTextColor(Theme.text);
         search.setHintTextColor(Theme.dim);
@@ -904,7 +903,7 @@ public class MainActivity extends Activity {
         field.setText(value);
         field.setSelection(field.length());
         field.setTextColor(Theme.text);
-        field.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        field.setTypeface(Theme.bold);
         field.setTextSize(TypedValue.COMPLEX_UNIT_PX, Theme.textPx(20));
         field.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         box.addView(field);

@@ -1,6 +1,7 @@
 package app.qindialer;
 
 import android.content.Context;
+import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.view.Window;
 import android.widget.TextView;
@@ -21,6 +22,9 @@ final class Theme {
     /** Call / answer, and hang up / reject. */
     static final int call = 0xFF6EFAE1;
     static final int hang = 0xFFFF8A70;
+    /** Cascadia Mono, bundled in assets (SIL Open Font License, see OFL.txt beside it). */
+    static Typeface regular = Typeface.MONOSPACE, bold = Typeface.DEFAULT_BOLD;
+    private static boolean fontsLoaded;
     private static float density = 2f, unit = 1f, fontScale = 1f;
 
     static void init(Context c) {
@@ -28,6 +32,19 @@ final class Theme {
         density = m.density;
         unit = Math.min(m.widthPixels, m.heightPixels) / 480f;
         fontScale = c.getResources().getConfiguration().fontScale;
+        if (!fontsLoaded) {
+            regular = font(c, 400);
+            bold = font(c, 700);
+            fontsLoaded = true;
+        }
+    }
+
+    private static Typeface font(Context c, int weight) {
+        return new Typeface.Builder(c.getApplicationContext().getAssets(), "CascadiaMono.ttf")
+                .setFontVariationSettings("'wght' " + weight)
+                .setWeight(weight)
+                .setFallback("monospace")
+                .build();
     }
 
     /** Matches the system bars to the background. */

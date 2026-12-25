@@ -3,7 +3,6 @@ package app.qindialer;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.Typeface;
 import android.view.View;
 
 /** The initial-letter profile icon: a framed square with the first letter of the name. */
@@ -19,8 +18,7 @@ final class Avatar extends View {
         ink.setShadowLayer(Theme.dp(3), 0, 0, 0x806EFAE1);
         setBackground(Theme.shape(Theme.cardHi, Theme.line, 1, 6));
         ink.setTextAlign(Paint.Align.CENTER);
-        ink.setTypeface(Typeface.MONOSPACE);
-        ink.setFakeBoldText(true);
+        ink.setTypeface(Theme.bold);
     }
 
     /** [name] may be null or a bare number: those show "#". */
