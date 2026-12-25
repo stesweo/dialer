@@ -28,7 +28,6 @@ import android.provider.BlockedNumberContract.BlockedNumbers;
 import android.provider.CallLog;
 import android.provider.ContactsContract;
 import android.provider.Settings;
-import android.speech.RecognizerIntent;
 import android.telecom.PhoneAccount;
 import android.telecom.PhoneAccountHandle;
 import android.telecom.TelecomManager;
@@ -71,7 +70,7 @@ import java.util.Locale;
 public class MainActivity extends Activity {
     private static final int FAVORITES = 0, RECENTS = 1, CONTACTS = 2;
     private static final int TABS = 3;
-    private static final int REQ_PERM = 1, REQ_ROLE = 2, REQ_STAR = 3, REQ_VOICE = 4, REQ_RINGTONE = 5;
+    private static final int REQ_PERM = 1, REQ_ROLE = 2, REQ_STAR = 3, REQ_RINGTONE = 4;
     private static final String[] PERMS = {Manifest.permission.READ_CONTACTS, Manifest.permission.READ_CALL_LOG,
             Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE};
 
@@ -96,6 +95,7 @@ public class MainActivity extends Activity {
     private ToneGenerator tones;
     private LinearLayout searchBar;
     private EditText search;
+    private ImageView more;          // the settings three-dots at the end of the search bar
     private ListView list;
     private ItemAdapter adapter;
 
@@ -241,23 +241,16 @@ public class MainActivity extends Activity {
         });
         box.addView(search, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
 
-        if (voiceIntent().resolveActivity(getPackageManager()) != null) {
-            box.addView(button(R.drawable.ic_mic, "Voice search", () -> {
-                try {
-                    startActivityForResult(voiceIntent(), REQ_VOICE);
-                } catch (RuntimeException e) {
-                    Toast.makeText(this, "Voice search is not available", Toast.LENGTH_SHORT).show();
-                }
-            }), new LinearLayout.LayoutParams(Theme.px(52), Theme.px(48)));
-        }
-        box.addView(button(R.drawable.ic_more, "Settings", this::openSettings),
-                new LinearLayout.LayoutParams(Theme.px(52), Theme.px(48)));
+        more = button(R.drawable.ic_more, "Settings", this::openSettings);
+        // Unlike the other touch buttons, the D-pad can reach this one: Right from the search field.
+        more.setFocusable(true);
+        more.setDefaultFocusHighlightEnabled(false);
+        more.setOnFocusChangeListener((v, focused) -> {
+            more.setImageTintList(ColorStateList.valueOf(focused ? Theme.text : Theme.dim));
+            more.setBackground(focused ? Theme.shape(Theme.cardHi, Theme.text, 2.5f, 6) : null);
+        });
+        box.addView(more, new LinearLayout.LayoutParams(Theme.px(52), Theme.px(48)));
         return box;
-    }
-
-    private static Intent voiceIntent() {
-        return new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
     }
 
     private ImageView icon(int res, int color) {
@@ -352,10 +345,6 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent d) {
         super.onActivityResult(req, res, d);
-        if (req == REQ_VOICE && res == RESULT_OK && d != null) {
-            ArrayList<String> said = d.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-            if (said != null && !said.isEmpty()) search.setText(said.get(0));
-        }
         if (req == REQ_RINGTONE && res == RESULT_OK && d != null && Settings.System.canWrite(this)) {
             Uri picked = d.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI);
             RingtoneManager.setActualDefaultRingtoneUri(this, RingtoneManager.TYPE_RINGTONE, picked);
@@ -559,8 +548,10 @@ public class MainActivity extends Activity {
     }
 
     private void draw() {
-        int[] icons = {R.drawable.ic_star, tab == RECENTS ? R.drawable.ic_recent : R.drawable.ic_recent_off,
-                R.drawable.ic_people, R.drawable.ic_dialpad};
+        // The selected tab's icon is filled in, the others are outlines.
+        int[] icons = {tab == FAVORITES ? R.drawable.ic_star_on : R.drawable.ic_star,
+                tab == RECENTS ? R.drawable.ic_recent : R.drawable.ic_recent_off,
+                tab == CONTACTS ? R.drawable.ic_people_on : R.drawable.ic_people};
         for (int i = 0; i < TABS; i++) {
             boolean on = i == tab;
             int color = on ? Theme.text : Theme.dim;
@@ -602,7 +593,7 @@ public class MainActivity extends Activity {
         shown = screen;
         adapter.notifyDataSetChanged();
         // While the search field is being typed in, leave the cursor there.
-        if (searchable && search.hasFocus()) {
+        if (searchable && (search.hasFocus() || more.hasFocus())) {
             list.setSelection(0);
             return;
         }
@@ -689,10 +680,9 @@ public class MainActivity extends Activity {
             settingsPos = list.getSelectedItemPosition();
             openBlocked();
         }));
-        rows.add(setting("Call voicemail", "", this::callVoicemail));
-        // Forwarding, call waiting, the voicemail number and accessibility belong to Android:
+        // Forwarding, call waiting, voicemail and accessibility belong to Android:
         // only its own screen can change them, and an app cannot restyle that screen.
-        rows.add(link("Network settings (grey)", new Intent(TelecomManager.ACTION_SHOW_CALL_SETTINGS)));
+        rows.add(link("Network settings", new Intent(TelecomManager.ACTION_SHOW_CALL_SETTINGS)));
         rows.add(setting("Default phone app", isDefault() ? "This app" : "Press OK to set", () -> {
             if (!isDefault()) requestRole();
             else Toast.makeText(this, "Already the default", Toast.LENGTH_SHORT).show();
@@ -926,7 +916,7 @@ public class MainActivity extends Activity {
         w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     }
 
-    // ---- SIM and voicemail ----
+    // ---- SIM ----
 
     private String simLabel(PhoneAccountHandle h, int n) {
         PhoneAccount pa = ((TelecomManager) getSystemService(TELECOM_SERVICE)).getPhoneAccount(h);
@@ -965,19 +955,6 @@ public class MainActivity extends Activity {
         } catch (SecurityException ignored) {
         }
         return accounts.get(0);
-    }
-
-    private void callVoicemail() {
-        if (!Data.has(this, Manifest.permission.CALL_PHONE)) {
-            askPermissions();
-            return;
-        }
-        try {
-            ((TelecomManager) getSystemService(TELECOM_SERVICE))
-                    .placeCall(Uri.fromParts("voicemail", "", null), new Bundle());
-        } catch (RuntimeException e) {
-            unavailable();
-        }
     }
 
     // ---- menus ----
@@ -1210,6 +1187,7 @@ public class MainActivity extends Activity {
     public boolean dispatchKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
         boolean searching = overlayTitle == null && typed.isEmpty() && search.hasFocus();
+        boolean onDots = overlayTitle == null && typed.isEmpty() && more.hasFocus();
         boolean dialing = overlayTitle == null && !searching;
         if (e.getAction() == KeyEvent.ACTION_UP && k == KeyEvent.KEYCODE_0 && dialing) return true;
         if (e.getAction() != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(e);
@@ -1263,11 +1241,35 @@ public class MainActivity extends Activity {
                     setTab(tab - 1);
                     return true;
                 case KeyEvent.KEYCODE_DPAD_RIGHT:
-                    if (!query().isEmpty()) return super.dispatchKeyEvent(e);
-                    setTab(tab + 1);
+                    // Within typed text Right moves the cursor; past its end, on to the three dots.
+                    if (search.getSelectionEnd() < search.length()) return super.dispatchKeyEvent(e);
+                    if (e.getRepeatCount() == 0) {
+                        hideKeyboard();
+                        more.requestFocus();
+                    }
                     return true;
                 default:
                     return super.dispatchKeyEvent(e);
+            }
+        }
+
+        // On the three dots: OK presses them (the view does that itself), other keys dial as usual.
+        if (onDots) {
+            switch (k) {
+                case KeyEvent.KEYCODE_DPAD_LEFT:
+                    search.requestFocus();
+                    return true;
+                case KeyEvent.KEYCODE_DPAD_RIGHT:
+                    search.requestFocus();
+                    setTab(tab + 1);
+                    return true;
+                case KeyEvent.KEYCODE_DPAD_DOWN:
+                    focusList();
+                    return true;
+                case KeyEvent.KEYCODE_DPAD_UP:
+                    return true;
+                default:
+                    break;
             }
         }
 
@@ -1324,7 +1326,7 @@ public class MainActivity extends Activity {
     private void callKey() {
         int pos = list.getSelectedItemPosition();
         // From the search field, call the first match.
-        if (overlayTitle == null && typed.isEmpty() && search.hasFocus()) {
+        if (overlayTitle == null && typed.isEmpty() && (search.hasFocus() || more.hasFocus())) {
             pos = -1;
             for (int i = 0; i < items.size() && pos < 0; i++) if (items.get(i).call != null) pos = i;
         }

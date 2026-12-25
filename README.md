@@ -12,7 +12,7 @@ much smaller: the original is ~900 files built on AOSP-only tooling.
 |---|---|
 | Everywhere | OK: menu for the selected contact, call or number - Call: call it - Left/Right: Favorites / Recents / Contacts - Up/Down: move - Menu (or the three dots): options, or settings |
 | Lists | 0-9 * #: start dialling (hold 0: +) - contacts matching the digits, by number or by name on the keys, are listed - Back: delete |
-| Search | Up from the top of a list selects the search field; type a name or number with the phone's own keyboard. Favorites are listed first |
+| Search | Up from the top of a list selects the search field; type a name or number with the phone's own keyboard. Favorites are listed first. Right goes on to the settings three-dots (in typed text, once the cursor is at the end) |
 | Ringing | OK or Call: answer - End: reject - **Back: silence the ringer, Back again: leave the screen** - Volume: silence |
 | In a call | Up/Down + OK, or the row number - End: hang up - Back: leave the screen (the call goes on; use the notification or the RETURN TO CALL row to come back) |
 
@@ -21,7 +21,7 @@ Choose the app as the default phone app from the banner above any list or from s
 ## Settings
 Modelled on the LineageOS Dialer's: sort order and name format, ringtone, ring vibration, dialpad
 tones, do not disturb and vibrations during calls, and a switch to hide the hint box. Calling SIM,
-quick responses, blocked numbers and voicemail are in the app's own style; "Network settings" opens
+quick responses and blocked numbers are in the app's own style; "Network settings" opens
 Android's screen (forwarding, call waiting and so on), which an app cannot restyle. Call recording
 and number lookup are left out.
 
