@@ -59,7 +59,10 @@ import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.HashMap;
 import java.text.SimpleDateFormat;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
 
@@ -179,16 +182,18 @@ public class MainActivity extends Activity {
 
     private View tabBar() {
         LinearLayout bar = new LinearLayout(this);
-        bar.setPadding(Theme.px(10), Theme.px(6), Theme.px(10), 0);
+        bar.setPadding(Theme.px(10), Theme.px(8), Theme.px(10), 0);
         String[] names = {"Favorites", "Recents", "Contacts"};
         for (int i = 0; i < TABS; i++) {
-            LinearLayout tabView = new LinearLayout(this);
-            tabView.setGravity(Gravity.CENTER);
+            LinearLayout tabView = Ui.column(this);
+            tabView.setGravity(Gravity.CENTER_HORIZONTAL);
             ImageView icon = new ImageView(this);
-            tabView.addView(icon, new LinearLayout.LayoutParams(Theme.px(22), Theme.px(22)));
-            TextView name = Ui.text(this, names[i], 15, Theme.dim);
+            icon.setPadding(0, Theme.px(6), 0, Theme.px(6));
+            tabView.addView(icon, new LinearLayout.LayoutParams(Theme.px(84), Theme.px(46)));
+            TextView name = Ui.text(this, names[i], 19, Theme.dim);
             Ui.oneLine(name);
-            name.setPadding(Theme.px(6), 0, 0, 0);
+            name.setGravity(Gravity.CENTER);
+            name.setPadding(0, Theme.px(7), 0, 0);
             tabView.addView(name);
             tabViews[i] = tabView;
             tabIcons[i] = icon;
@@ -200,7 +205,7 @@ public class MainActivity extends Activity {
                 setTab(index);
             });
             tabView.setFocusable(false);
-            bar.addView(tabView, new LinearLayout.LayoutParams(0, Theme.px(44), 1f));
+            bar.addView(tabView, new LinearLayout.LayoutParams(0, Theme.px(84), 1f));
         }
         return bar;
     }
@@ -424,7 +429,7 @@ public class MainActivity extends Activity {
         return it;
     }
 
-    /** One row for a run of calls with the same number; [calls] is newest first. */
+    /** One row for one or more calls with the same person; [calls] is newest first. */
     private Item recentItem(final List<Data.Rec> calls) {
         Data.Rec r = calls.get(0);
         final String number = r.number;
@@ -480,32 +485,52 @@ public class MainActivity extends Activity {
         return new SimpleDateFormat(thisYear ? "MMM d" : "MMM d, yyyy", Locale.US).format(then.getTime());
     }
 
+    private static long dateOf(long time) {
+        return Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay();
+    }
+
+    /** Whose call this is on which date: the saved name, else the number. Null if withheld. */
+    private static String caller(Data.Rec r) {
+        if (r.number == null || Data.key(r.number).isEmpty()) return null;
+        return (r.name != null ? "n" + r.name : "#" + Data.key(r.number)) + "@" + dateOf(r.date);
+    }
+
     private static String day(long date) {
         if (DateUtils.isToday(date)) return "Today";
         if (DateUtils.isToday(date + DateUtils.DAY_IN_MILLIS)) return "Yesterday";
         return "Older";
     }
 
-    /** The call log under day headings, repeated calls folded together. */
+    /**
+     * The call log under day headings. Once an hour has passed since a person's last call of a
+     * day, all their calls of that day fold into one row, where the last call was. Until then each
+     * call has its own row.
+     */
     private void addRecents(int limit) {
-        String heading = null;
-        int shown = 0;
-        for (int i = 0; i < recents.size() && shown < limit; ) {
-            Data.Rec first = recents.get(i);
-            String day = day(first.date);
-            String key = first.number == null ? "" : Data.key(first.number);
-            int end = i + 1;
-            while (end < recents.size() && recents.get(end).number != null && !key.isEmpty()
-                    && Data.key(recents.get(end).number).equals(key) && day(recents.get(end).date).equals(day)) {
-                end++;
+        // Newest first, so each group starts with that person's latest call of the day.
+        List<List<Data.Rec>> rows = new ArrayList<>();
+        HashMap<String, List<Data.Rec>> groups = new HashMap<>();
+        long now = System.currentTimeMillis();
+        for (Data.Rec r : recents) {
+            String who = caller(r);
+            List<Data.Rec> group = who == null ? null : groups.get(who);
+            if (group != null && now - group.get(0).date >= DateUtils.HOUR_IN_MILLIS) {
+                group.add(r);
+                continue;
             }
+            List<Data.Rec> row = new ArrayList<>();
+            row.add(r);
+            rows.add(row);
+            if (who != null && group == null) groups.put(who, row);
+        }
+        String heading = null;
+        for (int i = 0; i < rows.size() && i < limit; i++) {
+            String day = day(rows.get(i).get(0).date);
             if (!day.equals(heading)) {
                 items.add(header(day));
                 heading = day;
             }
-            items.add(recentItem(recents.subList(i, end)));
-            shown++;
-            i = end;
+            items.add(recentItem(rows.get(i)));
         }
     }
 
@@ -557,7 +582,7 @@ public class MainActivity extends Activity {
             int color = on ? Theme.text : Theme.dim;
             tabIcons[i].setImageResource(icons[i]);
             tabIcons[i].setImageTintList(ColorStateList.valueOf(color));
-            tabViews[i].setBackground(on ? Theme.shape(Theme.cardHi, Theme.text, 1, 6) : null);
+            tabIcons[i].setBackground(on ? Theme.shape(Theme.cardHi, Theme.text, 1, 6) : null);
             tabNames[i].setTextColor(color);
             if (on) Theme.glow(tabNames[i], Theme.text); else tabNames[i].setShadowLayer(0, 0, 0, 0);
         }
