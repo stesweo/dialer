@@ -5,7 +5,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.view.View;
 
-/** The initial-letter profile icon: a framed square with the first letter of the name. */
+/** The initial-letter profile icon: a grey circle with the first letter of the name. */
 final class Avatar extends View {
     private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final int size;
@@ -15,8 +15,8 @@ final class Avatar extends View {
         super(c);
         size = Theme.px(sizePx);
         ink.setColor(Theme.text);
-        ink.setShadowLayer(Theme.dp(3), 0, 0, 0x806EFAE1);
-        setBackground(Theme.shape(Theme.cardHi, Theme.line, 1, 6));
+        setBackground(new android.graphics.drawable.ShapeDrawable(new android.graphics.drawable.shapes.OvalShape()));
+        ((android.graphics.drawable.ShapeDrawable) getBackground()).getPaint().setColor(0xFF636366);
         ink.setTextAlign(Paint.Align.CENTER);
         ink.setTypeface(Theme.bold);
     }

@@ -6,26 +6,27 @@ import android.graphics.drawable.Drawable;
 import android.view.Window;
 import android.widget.TextView;
 
-/**
- * The Calendar app's look: a teal terminal on pitch black. Sizes are given in pixels of a
- * 480px-wide screen (the Qin F21 Pro) and scaled.
- */
+/** Monochrome on black: white text and symbols, grey cards and selections. */
 final class Theme {
     private Theme() {}
 
+    /** The grey laid over whatever is selected. */
+    static final int veil = 0x40909098;
+    static final int card = 0xFF1C1C1E;
+
     static final int surface = 0xFF000000;
-    static final int cardHi = 0xFF0A2E29;
-    static final int text = 0xFF6EFAE1;
-    static final int dim = 0xFF43B8A6;
-    static final int line = 0xFF1B6E62;
+    static final int cardHi = 0xFF3A3A3C;
+    static final int text = 0xFFFFFFFF;
+    static final int dim = 0xFF98989F;
+    static final int line = 0xFF38383A;
     static final int onAccent = 0xFF000000;
     /** Answer and reject on the incoming-call screen. */
-    static final int green = 0xFF5CFF6A;
-    static final int red = 0xFFFF4D4D;
+    static final int green = 0xFF30D158;
+    static final int red = 0xFFFF453A;
     /** Call / answer, and hang up / reject. */
-    static final int call = 0xFF6EFAE1;
-    static final int hang = 0xFFFF8A70;
-    /** Cascadia Mono, bundled in assets (SIL Open Font License, see OFL.txt beside it). */
+    static final int call = 0xFFFFFFFF;
+    static final int hang = 0xFFFF453A;
+    /** Inter (SIL Open Font License, see OFL.txt in assets). */
     static Typeface regular = Typeface.MONOSPACE, bold = Typeface.DEFAULT_BOLD;
     private static boolean fontsLoaded;
     private static float density = 2f, unit = 1f, fontScale = 1f;
@@ -43,11 +44,8 @@ final class Theme {
     }
 
     private static Typeface font(Context c, int weight) {
-        return new Typeface.Builder(c.getApplicationContext().getAssets(), "CascadiaMono.ttf")
-                .setFontVariationSettings("'wght' " + weight)
-                .setWeight(weight)
-                .setFallback("monospace")
-                .build();
+        return Typeface.createFromAsset(c.getApplicationContext().getAssets(),
+                weight > 500 ? "Inter-SemiBold.ttf" : "Inter-Regular.ttf");
     }
 
     /** Matches the system bars to the background. */
@@ -71,13 +69,19 @@ final class Theme {
         return Math.round(v * density);
     }
 
-    /** A cut-corner panel. */
+    /** A rounded card. A stroke of [text] means "selected" and shows as grey; [line] as a plain card. */
     static Drawable shape(int fill, int stroke, float strokeDp, float cutDp) {
-        return new Frame(fill, stroke, dp(strokeDp), dp(Math.min(cutDp * 2f, 14f)));
+        float radius = dp(Math.min(cutDp * 2.5f, 15f));
+        if (stroke == text) {
+            if (fill == text) return new Frame(text, 0, 0, radius);
+            return new Frame(fill == 0 ? veil : cardHi, 0, 0, radius);
+        }
+        if (fill == 0 && stroke != line) return new Frame(0, stroke, dp(strokeDp), radius);
+        return new Frame(fill == surface && stroke == line ? card : fill, 0, 0, radius);
     }
 
-    /** The faint glow of lit text. */
+    /** Text is flat in this look. */
     static void glow(TextView t, int color) {
-        t.setShadowLayer(dp(3), 0, 0, (color & 0x00FFFFFF) | 0x80000000);
+        t.setShadowLayer(0, 0, 0, 0);
     }
 }

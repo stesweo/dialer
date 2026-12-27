@@ -42,7 +42,7 @@ final class Ui {
 
     /**
      * A plain row of the call screen: "1  Mute        off". No frame or bar: the option under
-     * the D-pad cursor glows. DPAD_CENTER / Enter clicks it.
+     * the D-pad cursor sits on grey. DPAD_CENTER / Enter clicks it.
      */
     static final class ActionRow extends LinearLayout {
         private final TextView number, label, value;
@@ -60,12 +60,12 @@ final class Ui {
             setGravity(Gravity.CENTER_VERTICAL);
             setMinimumHeight(Theme.px(56));
             setPadding(Theme.px(8), 0, Theme.px(8), 0);
-            // The padding around each word is room for its glow.
-            number = num.isEmpty() ? null : part(c, num, Theme.line);
+            // Room around each word.
+            number = num.isEmpty() ? null : part(c, num, Theme.dim);
             if (number != null) addView(number, new LayoutParams(Theme.px(46), ViewGroup.LayoutParams.WRAP_CONTENT));
             label = part(c, title, Theme.text);
             addView(label, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            value = part(c, val, Theme.line);
+            value = part(c, val, Theme.dim);
             addView(value);
             paint(false);
         }
@@ -97,14 +97,12 @@ final class Ui {
             paint(isFocused());
         }
 
+        /** The selected option sits on grey; its text stays as it is. */
         private void paint(boolean on) {
-            for (TextView t : new TextView[]{number, label, value}) {
-                if (t == null) continue;
-                // Unselected rows step back, so the glowing one stands out.
-                int lit = accent != 0 ? accent : Theme.text;
-                t.setTextColor(t == label && accent != 0 ? accent : on ? lit : t == label ? Theme.dim : Theme.line);
-                t.setShadowLayer(on ? Theme.px(14) : 0, 0, 0, lit);
-            }
+            setBackground(on ? Theme.shape(Theme.cardHi, Theme.text, 0, 8) : null);
+            if (label != null) label.setTextColor(accent != 0 ? accent : Theme.text);
+            if (number != null) number.setTextColor(on ? Theme.text : Theme.dim);
+            if (value != null) value.setTextColor(on ? Theme.text : Theme.dim);
         }
 
         @Override
