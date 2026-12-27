@@ -24,6 +24,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.BlockedNumberContract;
 import android.provider.BlockedNumberContract.BlockedNumbers;
 import android.provider.CallLog;
 import android.provider.ContactsContract;
@@ -59,6 +60,7 @@ import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.HashMap;
 import java.text.SimpleDateFormat;
 import java.time.Instant;
@@ -411,6 +413,12 @@ public class MainActivity extends Activity {
         it.avatarName = k.name;
         it.title = k.name;
         it.line2 = Data.pretty(number) + (k.numbers.size() > 1 ? "  +" + (k.numbers.size() - 1) : "");
+        for (String n : k.numbers) {
+            if (Spam.is(this, n)) {
+                it.line2 = Spam.tag(it.line2);
+                break;
+            }
+        }
         if (k.starred && tab != FAVORITES) it.right = "\u2605";
         it.action = () -> contactMenu(k);
         it.menu = it.action;
@@ -422,7 +430,7 @@ public class MainActivity extends Activity {
     private Item numberItem(final String number) {
         Item it = new Item();
         it.title = number;
-        it.line2 = "CALL to dial";
+        it.line2 = Spam.is(this, number) ? Spam.tag("CALL to dial") : "CALL to dial";
         it.action = () -> numberMenu(number, number);
         it.menu = it.action;
         it.call = () -> place(number);
@@ -445,7 +453,7 @@ public class MainActivity extends Activity {
         String label = Data.labelFor(number);
         if (label != null) sub.append(label).append(", ");
         sub.append(when(r.date));
-        it.line2 = sub;
+        it.line2 = Spam.is(this, number) ? Spam.tag(sub) : sub;
 
         if (number != null && !number.isEmpty()) {
             it.action = () -> numberMenu(it.title, number);
@@ -892,13 +900,15 @@ public class MainActivity extends Activity {
         page("Blocked numbers", rows);
     }
 
-    private void block(String number) {
+    private boolean block(String number) {
         ContentValues v = new ContentValues();
         v.put(BlockedNumbers.COLUMN_ORIGINAL_NUMBER, number);
         try {
             getContentResolver().insert(BlockedNumbers.CONTENT_URI, v);
+            return true;
         } catch (RuntimeException e) {
             unavailable();
+            return false;
         }
     }
 
@@ -1003,8 +1013,50 @@ public class MainActivity extends Activity {
                 () -> toggleStar(k)));
         rows.add(setting((rows.size() + 1) + "  View contact", "", () -> viewContact(k)));
         rows.add(setting((rows.size() + 1) + "  Copy number", "", () -> copy(k.numbers.get(0))));
+        addSpamRows(rows, k.numbers);
         callFromAnyRow(rows);
         overlay(k.name, rows);
+    }
+
+    /** Report spam and Block, or their opposites, for all of a caller's numbers. */
+    private void addSpamRows(List<Item> rows, final List<String> numbers) {
+        boolean spam = false, blocked = false;
+        for (String n : numbers) {
+            spam |= Spam.is(this, n);
+            blocked |= isBlocked(n);
+        }
+        final boolean wasSpam = spam, wasBlocked = blocked;
+        rows.add(setting((rows.size() + 1) + (wasSpam ? "  Not spam" : "  Report spam"), "", () -> {
+            for (String n : numbers) Spam.set(this, n, !wasSpam);
+            Toast.makeText(this, wasSpam ? "Spam label removed" : "Marked as spam", Toast.LENGTH_SHORT).show();
+            closeOverlay();
+        }));
+        rows.add(setting((rows.size() + 1) + (wasBlocked ? "  Unblock" : "  Block"), "", () -> {
+            // Android only lets the default phone app change the block list.
+            if (!isDefault()) {
+                Toast.makeText(this, "Set this as the default phone app first", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            try {
+                boolean done = true;
+                for (String n : numbers) {
+                    if (wasBlocked) BlockedNumberContract.unblock(this, n);
+                    else done &= block(n);
+                }
+                if (done) Toast.makeText(this, wasBlocked ? "Unblocked" : "Blocked", Toast.LENGTH_SHORT).show();
+            } catch (RuntimeException e) {
+                unavailable();
+            }
+            closeOverlay();
+        }));
+    }
+
+    private boolean isBlocked(String number) {
+        try {
+            return BlockedNumberContract.isBlocked(this, number);
+        } catch (RuntimeException e) {     // not the default phone app
+            return false;
+        }
     }
 
     /** In a menu, the call key dials: the selected number, else the first one. */
@@ -1025,6 +1077,7 @@ public class MainActivity extends Activity {
         }));
         rows.add(setting("2  Message", "", () -> message(number)));
         rows.add(setting("3  Copy number", "", () -> copy(number)));
+        addSpamRows(rows, Collections.singletonList(number));
         callFromAnyRow(rows);
         overlay(title, rows);
     }

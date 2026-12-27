@@ -40,7 +40,9 @@ final class Notif {
         }
         String number = Calls.number(call);
         String name = Calls.name(c, call);
-        String title = name != null ? name : Data.pretty(number);
+        CharSequence title = name != null ? name : Data.pretty(number);
+        boolean spam = Spam.is(c, number);
+        if (spam) title = Spam.tag(title);
         PendingIntent open = PendingIntent.getActivity(c, 0,
                 new Intent(c, CallActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
@@ -61,7 +63,7 @@ final class Notif {
         }
         b.setContentTitle(title)
                 .setSmallIcon(android.R.drawable.sym_action_call)
-                .setColor(Theme.call)
+                .setColor(spam ? Theme.red : Theme.call)
                 .setCategory(Notification.CATEGORY_CALL)
                 .setOngoing(true)
                 .setContentIntent(open);

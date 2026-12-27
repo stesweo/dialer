@@ -18,6 +18,11 @@ much smaller: the original is ~900 files built on AOSP-only tooling.
 
 Choose the app as the default phone app from the banner above any list or from settings.
 
+## Spam
+OK on a caller offers **Report spam** and **Block**. Reported numbers, and unsaved numbers in
+India's 140 telemarketing series, get a red SPAM label on the call screen, the notification and
+the lists. The label never silences or rejects a call; only Block does. Reports stay on the phone.
+
 ## Settings
 Modelled on the LineageOS Dialer's: sort order and name format, ringtone, ring vibration, dialpad
 tones, do not disturb and vibrations during calls, and a switch to hide the hint box. Calling SIM,
