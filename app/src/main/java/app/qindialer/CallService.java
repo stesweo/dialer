@@ -21,6 +21,8 @@ public class CallService extends InCallService {
     };
     private final Calls.Listener notifier = new Calls.Listener() {
         @Override public void changed() {
+            // The name can arrive after the call does.
+            for (Call call : Calls.calls) Names.remember(CallService.this, call);
             Notif.update(CallService.this);
             inCall.update();
         }

@@ -85,5 +85,11 @@
         </service>
 
         <receiver android:name=".ActionReceiver" android:exported="false" />
+
+        <!-- Network caller names, for the Messages app only (checked in Names). -->
+        <provider
+            android:name=".Names"
+            android:authorities="app.qindialer.names"
+            android:exported="true" />
     </application>
 </manifest>

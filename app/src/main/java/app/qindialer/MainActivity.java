@@ -85,6 +85,7 @@ public class MainActivity extends Activity {
         CharSequence line2;
         String avatarName;
         boolean avatar, header;
+        boolean stacked;            // line2 goes under the title, however short
         int accent;                 // accent != 0: a pill button
         Runnable action;            // OK or a tap
         Runnable call;              // the call key and the call button, when it differs from OK
@@ -882,11 +883,18 @@ public class MainActivity extends Activity {
             if (q != null) {
                 while (q.moveToNext()) {
                     final long id = q.getLong(0);
-                    Item blocked = setting(Data.pretty(q.getString(1)), "OK to unblock", () -> {
+                    String number = q.getString(1);
+                    // The saved name, else the one the network sent with an earlier call.
+                    String name = Data.nameFor(this, number);
+                    if (name == null) name = Names.get(this, number);
+                    Item blocked = setting(name != null ? name : Data.pretty(number),
+                            name != null ? Data.pretty(number) : "", () -> {
                         getContentResolver().delete(ContentUris.withAppendedId(BlockedNumbers.CONTENT_URI, id),
                                 null, null);
                         openBlocked();
                     });
+                    blocked.stacked = true;
+                    blocked.right = "Unblock";
                     blocked.call = () -> {};   // the call key must not unblock
                     rows.add(blocked);
                 }
@@ -1469,7 +1477,7 @@ public class MainActivity extends Activity {
             }
             // A short value sits beside its title; anything longer flows underneath.
             CharSequence value = it.line2 == null ? "" : it.line2;
-            boolean beside = !it.avatar && value.length() > 0 && it.title.length() * 12 + value.length() * 10 <= 410;
+            boolean beside = !it.avatar && !it.stacked && value.length() > 0 && it.title.length() * 12 + value.length() * 10 <= 410;
             LinearLayout col = Ui.column(c);
             col.addView(Ui.text(c, it.title, 20, Theme.text));
             if (!beside && value.length() > 0) {
