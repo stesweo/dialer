@@ -23,7 +23,7 @@ final class Data {
 
     static final class Contact {
         long id;
-        String name;
+        String name, tags;
         boolean starred;
         final ArrayList<String> numbers = new ArrayList<>();
         String t9 = "";          // name as keypad digits, words separated by spaces
@@ -39,6 +39,49 @@ final class Data {
     private static volatile List<Contact> contacts = new ArrayList<>();
     private static volatile HashMap<String, String> nameByKey = new HashMap<>();
     private static volatile HashMap<String, String> labelByKey = new HashMap<>();
+
+    private static volatile HashMap<String, String> tagsByKey = new HashMap<>();
+
+    /** The labels given to each contact, as "College, Family", by contact id. */
+    static java.util.Map<Long, String> labels(Context c) {
+        java.util.Map<Long, String> out = new java.util.HashMap<>();
+        java.util.Map<Long, String> titles = new java.util.HashMap<>();
+        try (Cursor q = c.getContentResolver().query(ContactsContract.Groups.CONTENT_URI,
+                new String[]{"_id", "title"}, "deleted=0 AND auto_add=0 AND favorites=0", null, null)) {
+            while (q != null && q.moveToNext()) {
+                String t = q.getString(1);
+                if (t != null && !t.equals("My Contacts") && !t.startsWith("Starred in")) titles.put(q.getLong(0), t);
+            }
+        }
+        if (titles.isEmpty()) return out;
+        try (Cursor q = c.getContentResolver().query(ContactsContract.Data.CONTENT_URI,
+                new String[]{"contact_id", "data1"}, "mimetype=?",
+                new String[]{ContactsContract.CommonDataKinds.GroupMembership.CONTENT_ITEM_TYPE}, null)) {
+            while (q != null && q.moveToNext()) {
+                String t = titles.get(q.getLong(1));
+                if (t == null) continue;
+                String had = out.get(q.getLong(0));
+                if (had == null) out.put(q.getLong(0), t);
+                else if (!(", " + had + ", ").contains(", " + t + ", ")) out.put(q.getLong(0), had + ", " + t);
+            }
+        }
+        return out;
+    }
+
+    /** The labels of whoever [number] belongs to, or null. */
+    static String tagsFor(Context c, String number) {
+        if (number == null || number.isEmpty()) return null;
+        String hit = tagsByKey.get(key(number));
+        if (hit != null || !contacts.isEmpty() || !has(c, Manifest.permission.READ_CONTACTS)) return hit;
+        // A call can arrive before the list has been read.
+        try (Cursor q = c.getContentResolver().query(Uri.withAppendedPath(
+                ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number)),
+                new String[]{ContactsContract.PhoneLookup.CONTACT_ID}, null, null, null)) {
+            if (q != null && q.moveToFirst()) return labels(c).get(q.getLong(0));
+        } catch (RuntimeException ignored) {
+        }
+        return null;
+    }
 
     /** "Mobile", "Home" and so on for a saved number, or null. */
     static String labelFor(String number) {
@@ -59,8 +102,10 @@ final class Data {
         LinkedHashMap<Long, Contact> map = new LinkedHashMap<>();
         HashMap<String, String> names = new HashMap<>();
         HashMap<String, String> labels = new HashMap<>();
+        HashMap<String, String> tagged = new HashMap<>();
         Cursor q = null;
         try {
+            java.util.Map<Long, String> byContact = labels(c);
             q = c.getContentResolver().query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
                     new String[]{ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
                             ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
@@ -85,6 +130,7 @@ final class Data {
                         k.id = id;
                         k.starred = q.getInt(3) != 0;
                         k.name = name;
+                        k.tags = byContact.get(id);
                         k.t9 = t9(name);
                         k.t9Flat = k.t9.replace(" ", "");
                         map.put(id, k);
@@ -94,6 +140,7 @@ final class Data {
                     for (String n : k.numbers) if (key(n).equals(key)) dup = true;
                     // The contact's default number goes first: it is the one the call button dials.
                     if (!dup) k.numbers.add(q.getInt(7) != 0 ? 0 : k.numbers.size(), number.trim());
+                    if (k.tags != null && !tagged.containsKey(key)) tagged.put(key, k.tags);
                     if (!names.containsKey(key)) {
                         names.put(key, k.name);
                         labels.put(key, ContactsContract.CommonDataKinds.Phone
@@ -110,6 +157,7 @@ final class Data {
         Collections.sort(sorted, (a, b) -> Boolean.compare(b.starred, a.starred));
         nameByKey = names;
         labelByKey = labels;
+        tagsByKey = tagged;
         contacts = sorted;
     }
 

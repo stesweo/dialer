@@ -52,7 +52,7 @@ public class CallActivity extends Activity {
         @Override public void onAccuracyChanged(Sensor s, int accuracy) {}
     };
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private TextView nameView, spamView, numberView, stateView;
+    private TextView nameView, tagsView, spamView, numberView, stateView;
     private LinearLayout rows;
     private ScrollView scroll;
 
@@ -92,6 +92,10 @@ public class CallActivity extends Activity {
 
         nameView = Ui.text(this, "", 38, Theme.text);
         nameView.setShadowLayer(0, 0, 0, 0);      // bright, but only the selected option glows
+        tagsView = Ui.text(this, "", 18, Theme.dim);
+        tagsView.setShadowLayer(0, 0, 0, 0);
+        tagsView.setPadding(0, Theme.px(8), 0, 0);
+        tagsView.setVisibility(View.GONE);
         spamView = Ui.text(this, "SPAM", 27, Theme.red);
         spamView.setPadding(0, Theme.px(12), 0, 0);
         Theme.glow(spamView, Theme.red);
@@ -100,7 +104,7 @@ public class CallActivity extends Activity {
         stateView = Ui.text(this, "", 27, Theme.dim);
         stateView.setTypeface(Theme.regular);
         stateView.setPadding(0, Theme.px(25), 0, Theme.px(40));
-        for (TextView t : new TextView[]{nameView, spamView, numberView, stateView}) {
+        for (TextView t : new TextView[]{nameView, tagsView, spamView, numberView, stateView}) {
             t.setGravity(Gravity.CENTER);
             root.addView(t);
         }
@@ -177,6 +181,9 @@ public class CallActivity extends Activity {
         String number = Calls.number(call);
         String name = Calls.name(this, call);
         nameView.setText(name != null ? name : Data.pretty(number));
+        String tags = Data.tagsFor(this, number);
+        tagsView.setText(tags);
+        tagsView.setVisibility(tags != null ? View.VISIBLE : View.GONE);
         spamView.setVisibility(Spam.is(this, number) ? View.VISIBLE : View.GONE);
         numberView.setText(Calls.calls.size() > 1 ? Calls.calls.size() + " calls" : "");
         numberView.setVisibility(Calls.calls.size() > 1 ? View.VISIBLE : View.GONE);

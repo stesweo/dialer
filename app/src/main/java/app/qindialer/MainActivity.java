@@ -83,6 +83,7 @@ public class MainActivity extends Activity {
     static final class Item {
         String title, right;
         CharSequence line2;
+        String tags;                // contact labels, under the name
         String avatarName;
         boolean avatar, header;
         boolean stacked;            // line2 goes under the title, however short
@@ -413,6 +414,7 @@ public class MainActivity extends Activity {
         it.avatar = true;
         it.avatarName = k.name;
         it.title = k.name;
+        it.tags = k.tags;
         it.line2 = Data.pretty(number) + (k.numbers.size() > 1 ? "  +" + (k.numbers.size() - 1) : "");
         for (String n : k.numbers) {
             if (Spam.is(this, n)) {
@@ -446,6 +448,7 @@ public class MainActivity extends Activity {
         it.avatar = true;
         it.avatarName = r.name;
         it.title = r.name != null ? r.name : Data.pretty(number);
+        it.tags = Data.tagsFor(this, number);
 
         SpannableStringBuilder sub = new SpannableStringBuilder();
         for (int i = 0; i < calls.size() && i < 3; i++) arrow(sub, calls.get(i).type);
@@ -1480,6 +1483,12 @@ public class MainActivity extends Activity {
             boolean beside = !it.avatar && !it.stacked && value.length() > 0 && it.title.length() * 12 + value.length() * 10 <= 410;
             LinearLayout col = Ui.column(c);
             col.addView(Ui.text(c, it.title, 20, Theme.text));
+            if (it.tags != null) {
+                TextView tags = Ui.text(c, it.tags, 14, Theme.dim);
+                Ui.oneLine(tags);
+                tags.setPadding(0, Theme.px(3), 0, 0);
+                col.addView(tags);
+            }
             if (!beside && value.length() > 0) {
                 TextView s2 = Ui.text(c, value, 16, Theme.dim);
                 s2.setPadding(0, Theme.px(4), 0, 0);
