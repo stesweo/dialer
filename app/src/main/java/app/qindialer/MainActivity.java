@@ -573,7 +573,7 @@ public class MainActivity extends Activity {
         searchBar.setVisibility(searchable ? View.VISIBLE : View.GONE);
         if (overlayTitle != null) {
             typedView.setText(overlayTitle);
-            typedView.setTextSize(TypedValue.COMPLEX_UNIT_PX, Theme.textPx(24));
+            typedView.setTextSize(TypedValue.COMPLEX_UNIT_PX, Theme.textPx(32));
             typedView.setGravity(Gravity.START);
             typedView.setVisibility(View.VISIBLE);
         } else if (!typed.isEmpty()) {
@@ -927,7 +927,7 @@ public class MainActivity extends Activity {
         box.addView(ok);
         dialog.setContentView(box);
         Window w = dialog.getWindow();
-        w.setBackgroundDrawable(Theme.shape(Theme.surface, Theme.text, 1, 6));
+        w.setBackgroundDrawable(new Frame(Theme.card, 0, 0, Theme.px(28)));
         w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
         dialog.show();
         w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1478,7 +1478,9 @@ public class MainActivity extends Activity {
                 col.addView(s2);
             }
             row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            if (beside) row.addView(Ui.text(c, value, 16, Theme.dim));
+            String plain = value.toString();
+            if (beside && (plain.equals("On") || plain.equals("Off"))) row.addView(Kit.toggle(c, plain.equals("On")));
+            else if (beside) row.addView(Ui.text(c, value, 16, Theme.dim));
             if (it.right != null) row.addView(Ui.text(c, it.right, 16, Theme.dim));
             return row;
         }

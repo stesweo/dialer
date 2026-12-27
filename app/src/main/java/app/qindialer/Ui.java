@@ -1,12 +1,15 @@
 package app.qindialer;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Rect;
+import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -38,6 +41,63 @@ final class Ui {
 
     static LinearLayout.LayoutParams lp(int w, int h) {
         return new LinearLayout.LayoutParams(w, h);
+    }
+
+    /**
+     * A round button of the call screen with its name underneath. The one under the D-pad cursor
+     * sits on a grey card.
+     */
+    static final class RoundButton extends LinearLayout {
+        private final ImageView icon;
+        private final TextView name;
+        private final GradientDrawable circle = new GradientDrawable();
+        private final int fill;             // 0: a grey button, else its own colour
+
+        RoundButton(Context c, int drawable, String num, String title, int fill) {
+            super(c);
+            this.fill = fill;
+            setOrientation(VERTICAL);
+            setGravity(Gravity.CENTER_HORIZONTAL);
+            setFocusable(true);
+            // Keeps the cursor after a touch, so answering never takes two presses.
+            setFocusableInTouchMode(true);
+            setClickable(true);
+            setDefaultFocusHighlightEnabled(false);
+            setPadding(Theme.px(4), Theme.px(8), Theme.px(4), Theme.px(7));
+            circle.setShape(GradientDrawable.OVAL);
+            icon = new ImageView(c);
+            icon.setBackground(circle);
+            icon.setImageResource(drawable);
+            int pad = Theme.px(22);
+            icon.setPadding(pad, pad, pad, pad);
+            addView(icon, new LayoutParams(Theme.px(80), Theme.px(80)));
+            name = text(c, num.isEmpty() ? title : num + "  " + title, 15, Theme.text);
+            name.setGravity(Gravity.CENTER);
+            name.setPadding(0, Theme.px(7), 0, 0);
+            oneLine(name);
+            addView(name, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            setOn(false);
+        }
+
+        /** A switch that is on shows as a white circle. */
+        void setOn(boolean on) {
+            circle.setColor(fill != 0 ? fill : on ? Theme.text : Theme.cardHi);
+            icon.setImageTintList(ColorStateList.valueOf(fill == 0 && on ? Theme.onAccent : Theme.text));
+        }
+
+        /** A tap works first time, even when the cursor was elsewhere. */
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            boolean elsewhere = !isFocused();
+            boolean handled = super.onTouchEvent(e);
+            if (elsewhere && e.getActionMasked() == MotionEvent.ACTION_UP && isPressed()) performClick();
+            return handled;
+        }
+
+        @Override
+        protected void onFocusChanged(boolean gained, int direction, Rect previouslyFocusedRect) {
+            super.onFocusChanged(gained, direction, previouslyFocusedRect);
+            setBackground(gained ? new Frame(0x66909098, 0, 0, Theme.px(24)) : null);
+        }
     }
 
     /**

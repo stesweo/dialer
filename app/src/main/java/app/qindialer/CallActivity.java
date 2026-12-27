@@ -16,6 +16,7 @@ import android.telecom.TelecomManager;
 import android.telecom.VideoProfile;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -55,6 +56,8 @@ public class CallActivity extends Activity {
     private TextView nameView, tagsView, spamView, numberView, stateView;
     private LinearLayout rows;
     private ScrollView scroll;
+    private Avatar avatar;
+    private final ArrayList<View> buttons = new ArrayList<>();   // in the order of [actions]
 
     private boolean keypad, replying;
     private String typed = "";
@@ -88,31 +91,36 @@ public class CallActivity extends Activity {
 
         LinearLayout root = Ui.column(this);
         root.setBackgroundColor(Theme.surface);
-        root.setPadding(Theme.px(14), Theme.px(71), Theme.px(14), Theme.px(8));
+        root.setPadding(Theme.px(14), Theme.px(22), Theme.px(14), Theme.px(10));
 
-        nameView = Ui.text(this, "", 38, Theme.text);
-        nameView.setShadowLayer(0, 0, 0, 0);      // bright, but only the selected option glows
-        tagsView = Ui.text(this, "", 18, Theme.dim);
-        tagsView.setShadowLayer(0, 0, 0, 0);
-        tagsView.setPadding(0, Theme.px(8), 0, 0);
+        avatar = new Avatar(this, 108);
+        LinearLayout.LayoutParams ap = Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ap.gravity = Gravity.CENTER_HORIZONTAL;
+        ap.bottomMargin = Theme.px(14);
+        root.addView(avatar, ap);
+        nameView = Ui.text(this, "", 36, Theme.text);
+        Ui.oneLine(nameView);
+        tagsView = Ui.text(this, "", 17, Theme.dim);
+        tagsView.setPadding(0, Theme.px(6), 0, 0);
         tagsView.setVisibility(View.GONE);
-        spamView = Ui.text(this, "SPAM", 27, Theme.red);
-        spamView.setPadding(0, Theme.px(12), 0, 0);
-        Theme.glow(spamView, Theme.red);
-        numberView = Ui.text(this, "", 18, Theme.dim);
-        numberView.setPadding(0, Theme.px(8), 0, 0);
-        stateView = Ui.text(this, "", 27, Theme.dim);
+        spamView = Ui.text(this, "Spam", 21, Theme.red);
+        spamView.setPadding(0, Theme.px(7), 0, 0);
+        numberView = Ui.text(this, "", 16, Theme.dim);
+        numberView.setPadding(0, Theme.px(6), 0, 0);
+        stateView = Ui.text(this, "", 22, Theme.dim);
         stateView.setTypeface(Theme.regular);
-        stateView.setPadding(0, Theme.px(25), 0, Theme.px(40));
+        stateView.setPadding(0, Theme.px(9), 0, Theme.px(6));
         for (TextView t : new TextView[]{nameView, tagsView, spamView, numberView, stateView}) {
             t.setGravity(Gravity.CENTER);
-            root.addView(t);
+            root.addView(t, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
 
+        // The buttons sit at the bottom of whatever room is left.
         scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(false);
         rows = Ui.column(this);
-        rows.setClipChildren(false);
-        scroll.setClipChildren(false);
+        rows.setGravity(Gravity.BOTTOM);
         scroll.addView(rows);
         root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         setContentView(root);
@@ -199,14 +207,15 @@ public class CallActivity extends Activity {
             for (final String reply : Prefs.replies(this)) {
                 add(labels, values, reply, "", () -> c.reject(true, reply));
             }
-            add(labels, values, "Back", "", () -> { replying = false; rows.removeAllViews(); focusIndex = 0; render(); });
+            add(labels, values, "Back", "", () -> { replying = false; builtFor = ""; buttons.clear(); focusIndex = 0; render(); });
         } else if (s == Call.STATE_RINGING) {
             add(labels, values, "Answer", "", () -> c.answer(VideoProfile.STATE_AUDIO_ONLY));
             add(labels, values, "Reject", "", () -> c.reject(false, null));
             add(labels, values, "Reply by SMS", "", () -> {
                 silence();
                 replying = true;
-                rows.removeAllViews();
+                builtFor = "";
+                buttons.clear();
                 focusIndex = 0;
                 render();
             });
@@ -248,36 +257,135 @@ public class CallActivity extends Activity {
             }
         }
 
-        // Rebuild only when the set of rows changes, so the cursor does not jump every second.
+        avatar.setName(name);
+        avatar.setVisibility(keypad || replying || s == Call.STATE_SELECT_PHONE_ACCOUNT ? View.GONE : View.VISIBLE);
+        boolean list = (s == Call.STATE_RINGING && replying) || s == Call.STATE_SELECT_PHONE_ACCOUNT;
+
+        // Rebuild only when the set of buttons changes, so the cursor does not jump every second.
         String sig = labels.toString() + keypad + silenced;
         if (!sig.equals(builtFor)) {
-            View fc = rows.getFocusedChild();
-            if (fc != null) focusIndex = rows.indexOfChild(fc);
+            for (int i = 0; i < buttons.size(); i++) if (buttons.get(i).isFocused()) focusIndex = i;
             focusIndex = Math.min(focusIndex, labels.size() - 1);
             if (!builtFor.isEmpty() && !sig.startsWith(labels.toString())) focusIndex = 0;
             builtFor = sig;
             rows.removeAllViews();
-            for (int i = 0; i < labels.size(); i++) {
-                final int idx = i;
-                // With the keypad open the number keys send tones, so its rows are not numbered.
-                String num = keypad || labels.size() > 9 ? "" : String.valueOf(i + 1);
-                Ui.ActionRow r = new Ui.ActionRow(this, num, labels.get(i), values.get(i));
-                if (s == Call.STATE_RINGING && !replying) {
-                    if (labels.get(i).equals("Answer")) r.setAccent(Theme.green);
-                    if (labels.get(i).equals("Reject")) r.setAccent(Theme.red);
+            buttons.clear();
+            for (int i = 0; i < labels.size(); i++) buttons.add(null);
+            // With the keypad open the number keys send tones, so nothing is numbered.
+            boolean numbered = !keypad && labels.size() <= 9;
+            if (list) {
+                for (int i = 0; i < labels.size(); i++) {
+                    Ui.ActionRow r = new Ui.ActionRow(this, numbered ? String.valueOf(i + 1) : "",
+                            labels.get(i), values.get(i));
+                    boolean first = i == 0, last = i == labels.size() - 1;
+                    LinearLayout holder = Ui.column(this);
+                    holder.setBackground(new Group(first, last, Theme.card, Theme.px(18), Theme.px(16)));
+                    holder.addView(r, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                    rows.addView(holder, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                    place(i, r);
                 }
-                r.setOnClickListener(v -> { focusIndex = idx; actions.get(idx).run(); });
-                rows.addView(r, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            } else {
+                if (keypad) rows.addView(keypadView(call));
+                ArrayList<Integer> upper = new ArrayList<>(), lower = new ArrayList<>();
+                for (int i = 0; i < labels.size(); i++) {
+                    String l = labels.get(i);
+                    if (s == Call.STATE_RINGING) {
+                        (l.equals("Answer") || l.equals("Reject") ? lower : upper).add(i);
+                    } else if (!l.equals("End call")) {
+                        upper.add(i);
+                    }
+                }
+                if (s == Call.STATE_RINGING) {
+                    // Reject on the left, answer on the right.
+                    java.util.Collections.swap(lower, 0, 1);
+                    buttonRow(upper, labels, numbered);
+                    buttonRow(lower, labels, numbered);
+                } else {
+                    int end = labels.indexOf("End call");
+                    if (end >= 0) upper.add(end);
+                    for (int from = 0; from < upper.size(); from += 3) {
+                        buttonRow(new ArrayList<>(upper.subList(from, Math.min(from + 3, upper.size()))),
+                                labels, numbered);
+                    }
+                }
             }
-            View f = rows.getChildAt(Math.max(0, focusIndex));
+            View f = buttons.get(Math.max(0, focusIndex));
             if (f != null) f.requestFocus();
-        } else {
-            for (int i = 0; i < labels.size() && i < rows.getChildCount(); i++) {
-                ((Ui.ActionRow) rows.getChildAt(i)).setValue(values.get(i));
+        }
+        for (int i = 0; i < labels.size() && i < buttons.size(); i++) {
+            View b = buttons.get(i);
+            if (b instanceof Ui.ActionRow) {
+                ((Ui.ActionRow) b).setValue(values.get(i));
+            } else if (b instanceof Ui.RoundButton) {
+                // Mute and Hold light up when on, and Speaker when sound is not at the ear.
+                String v = values.get(i);
+                ((Ui.RoundButton) b).setOn(v.equals("on") || v.equals("speaker") || v.equals("bluetooth"));
             }
         }
         updateState();
         updateCover();
+    }
+
+    private void place(int index, View v) {
+        v.setOnClickListener(x -> { focusIndex = index; actions.get(index).run(); });
+        buttons.set(index, v);
+    }
+
+    private void buttonRow(ArrayList<Integer> which, ArrayList<String> labels, boolean numbered) {
+        if (which.isEmpty()) return;
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER);
+        for (int i : which) {
+            String l = labels.get(i);
+            int icon = l.equals("Answer") || l.equals("End & answer") ? R.drawable.act_answer
+                    : l.equals("Reject") || l.equals("End call") ? R.drawable.act_end
+                    : l.equals("Mute") ? R.drawable.act_mute
+                    : l.equals("Speaker") ? R.drawable.act_speaker
+                    : l.equals("Keypad") || l.equals("Close keypad") ? R.drawable.ic_dialpad
+                    : l.equals("Hold") ? R.drawable.act_hold
+                    : l.equals("Swap calls") ? R.drawable.act_swap
+                    : l.equals("Silence") ? R.drawable.act_silence : R.drawable.act_message;
+            int fill = icon == R.drawable.act_answer ? Theme.green : icon == R.drawable.act_end ? Theme.red : 0;
+            String shown = l.equals("Reply by SMS") ? "Message" : l.equals("Close keypad") ? "Hide keypad" : l;
+            Ui.RoundButton b = new Ui.RoundButton(this, icon, numbered ? String.valueOf(i + 1) : "", shown, fill);
+            row.addView(b, Ui.lp(Theme.px(142), ViewGroup.LayoutParams.WRAP_CONTENT));
+            place(i, b);
+        }
+        rows.addView(row, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
+    /** Round keys that send tones; the phone's own keys do the same, so these are for touch. */
+    private View keypadView(final Call call) {
+        LinearLayout pad = Ui.column(this);
+        String keys = "123456789*0#";
+        for (int r = 0; r < 4; r++) {
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER);
+            for (int col = 0; col < 3; col++) {
+                final char tone = keys.charAt(r * 3 + col);
+                TextView k = Ui.text(this, String.valueOf(tone), 30, Theme.text);
+                k.setGravity(Gravity.CENTER);
+                k.setBackground(new Frame(Theme.card, 0, 0, Theme.px(34)));
+                k.setOnTouchListener((v, e) -> {
+                    if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                        call.playDtmfTone(tone);
+                        typed += tone;
+                        updateState();
+                        v.setAlpha(0.5f);
+                    } else if (e.getActionMasked() == MotionEvent.ACTION_UP
+                            || e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                        call.stopDtmfTone();
+                        v.setAlpha(1f);
+                    }
+                    return true;
+                });
+                LinearLayout.LayoutParams lp = Ui.lp(Theme.px(68), Theme.px(68));
+                lp.setMargins(Theme.px(22), Theme.px(3), Theme.px(22), Theme.px(3));
+                row.addView(k, lp);
+            }
+            pad.addView(row);
+        }
+        return pad;
     }
 
     private void add(ArrayList<String> l, ArrayList<String> v, String label, String value, Runnable action) {
