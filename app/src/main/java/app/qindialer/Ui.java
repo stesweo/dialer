@@ -5,6 +5,7 @@ import android.graphics.Rect;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -50,6 +51,9 @@ final class Ui {
         ActionRow(Context c, String num, String title, String val) {
             super(c);
             setFocusable(true);
+            // Holds the cursor even after the screen was touched; otherwise the first key press
+            // is spent bringing it back, and answering a call takes two.
+            setFocusableInTouchMode(true);
             setClickable(true);
             setDefaultFocusHighlightEnabled(false);
             setClipChildren(false);
@@ -71,6 +75,15 @@ final class Ui {
             t.setTypeface(Theme.regular);
             t.setPadding(Theme.px(12), Theme.px(12), s.isEmpty() ? 0 : Theme.px(12), Theme.px(12));
             return t;
+        }
+
+        /** A tap still works first time: Android would spend it on moving the focus here. */
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            boolean elsewhere = !isFocused();
+            boolean handled = super.onTouchEvent(e);
+            // Still pressed after lifting: a tap, not a scroll or a slide off the row.
+            if (elsewhere && e.getActionMasked() == MotionEvent.ACTION_UP && isPressed()) performClick();
+            return handled;
         }
 
         void setValue(String v) {
