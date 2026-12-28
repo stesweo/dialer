@@ -13,7 +13,9 @@ import android.widget.TextView;
 final class Theme {
     private Theme() {}
 
-    static final int CARD = 0xFF141416;
+    static final int CARD = 0xFF000000;
+    /** The one faint grey at rest: search and text fields, symbol tiles. */
+    static final int FIELD = 0xFF141416;
 
     static final int surface = 0xFF000000;
     static final int cardHi = 0xFF2C2C2E;
@@ -42,8 +44,8 @@ final class Theme {
         unit = Math.min(m.widthPixels, m.heightPixels) / 480f;
         fontScale = c.getResources().getConfiguration().fontScale;
         if (!fontsLoaded) {
-            regular = font(c, "sf_regular.otf");
-            bold = font(c, "sf_semibold.otf");
+            regular = font(c, "sf_medium.otf");
+            bold = font(c, "sf_bold.otf");
             fontsLoaded = true;
         }
     }

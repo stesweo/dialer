@@ -197,14 +197,14 @@ public class MainActivity extends Activity {
         String[] names = {"Favorites", "Recents", "Contacts"};
         for (int i = 0; i < TABS; i++) {
             LinearLayout tabView = Ui.column(this);
-            tabView.setGravity(Gravity.CENTER_HORIZONTAL);
+            tabView.setGravity(Gravity.CENTER);
             ImageView icon = new ImageView(this);
-            icon.setPadding(0, Theme.px(6), 0, Theme.px(6));
-            tabView.addView(icon, new LinearLayout.LayoutParams(Theme.px(84), Theme.px(46)));
+            icon.setPadding(0, Theme.px(2), 0, Theme.px(2));
+            tabView.addView(icon, new LinearLayout.LayoutParams(Theme.px(84), Theme.px(34)));
             TextView name = Ui.text(this, names[i], 19, Theme.dim);
             Ui.oneLine(name);
             name.setGravity(Gravity.CENTER);
-            name.setPadding(0, Theme.px(7), 0, 0);
+            name.setPadding(0, Theme.px(2), 0, 0);
             tabView.addView(name);
             tabViews[i] = tabView;
             tabIcons[i] = icon;
@@ -216,7 +216,7 @@ public class MainActivity extends Activity {
                 setTab(index);
             });
             tabView.setFocusable(false);
-            bar.addView(tabView, new LinearLayout.LayoutParams(0, Theme.px(84), 1f));
+            bar.addView(tabView, new LinearLayout.LayoutParams(0, Theme.px(68), 1f));
         }
         return bar;
     }
@@ -229,6 +229,8 @@ public class MainActivity extends Activity {
 
         search = new EditText(this);
         search.setBackground(null);
+        search.setGravity(Gravity.CENTER_VERTICAL);
+        search.setIncludeFontPadding(false);
         search.setSingleLine(true);
         search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PERSON_NAME
                 | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
@@ -240,6 +242,7 @@ public class MainActivity extends Activity {
         search.setTextColor(Theme.text);
         search.setHintTextColor(Theme.dim);
         search.setPadding(Theme.px(18), 0, 0, 0);
+        search.setMinHeight(0);
         search.setOnFocusChangeListener((v, focused) -> paintSearch());
         search.setOnClickListener(v -> showKeyboard());
         search.setOnEditorActionListener((v, action, event) -> {
@@ -666,7 +669,7 @@ public class MainActivity extends Activity {
 
     private void paintSearch() {
         boolean f = search.hasFocus();
-        searchBar.setBackground(Theme.shape(f ? Theme.cardHi : Theme.surface, f ? Theme.text : Theme.line, f ? 2.5f : 1, 6));
+        searchBar.setBackground(Theme.shape(f ? Theme.cardHi : Theme.FIELD, f ? Theme.text : Theme.line, f ? 2.5f : 1, 6));
     }
 
     private void showKeyboard() {
