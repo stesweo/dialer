@@ -8,32 +8,37 @@ import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 
-/** Terminal panel: a thin frame with the top-left and bottom-right corners cut off. */
+/** A panel with continuous ("squircle") corners; the curve eases into the straight edges. */
 final class Frame extends Drawable {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
     private final int fill, stroke;
-    private final float width, cut;
+    private final float width, radius;
 
-    Frame(int fill, int stroke, float width, float cut) {
+    Frame(int fill, int stroke, float width, float radius) {
         this.fill = fill;
         this.stroke = stroke;
         this.width = width;
-        this.cut = cut;
+        this.radius = radius;
     }
 
     @Override
     public void draw(Canvas c) {
         Rect b = getBounds();
         float i = width / 2f, l = b.left + i, t = b.top + i, r = b.right - i, d = b.bottom - i;
-        float k = Math.min(cut, Math.min(r - l, d - t) / 3f);
+        // k is how far the curve runs along each edge, h where its handles sit.
+        float k = Math.min(radius * 1.35f, Math.min(r - l, d - t) / 2f);
+        float h = k * 0.245f;
         path.rewind();
         path.moveTo(l + k, t);
-        path.lineTo(r, t);
+        path.lineTo(r - k, t);
+        path.cubicTo(r - h, t, r, t + h, r, t + k);
         path.lineTo(r, d - k);
-        path.lineTo(r - k, d);
-        path.lineTo(l, d);
+        path.cubicTo(r, d - h, r - h, d, r - k, d);
+        path.lineTo(l + k, d);
+        path.cubicTo(l + h, d, l, d - h, l, d - k);
         path.lineTo(l, t + k);
+        path.cubicTo(l, t + h, l + h, t, l + k, t);
         path.close();
         if (fill != 0) {
             paint.setStyle(Paint.Style.FILL);

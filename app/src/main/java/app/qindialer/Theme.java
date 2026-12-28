@@ -13,19 +13,25 @@ import android.widget.TextView;
 final class Theme {
     private Theme() {}
 
+    static final int CARD = 0xFF141416;
+
     static final int surface = 0xFF000000;
-    static final int cardHi = 0xFF0A2E29;
-    static final int text = 0xFF6EFAE1;
-    static final int dim = 0xFF43B8A6;
-    static final int line = 0xFF1B6E62;
+    static final int cardHi = 0xFF2C2C2E;
+    static final int text = 0xFFC7C7CC;
+    static final int dim = 0xFF7C7C80;
+    /** Row numbers and values on the call screen. */
+    static final int faint = 0xFF48484A;
+    /** The option under the cursor on the call screen; short of pure white. */
+    static final int bright = 0xFFE5E5EA;
+    static final int line = 0xFF3A3A3C;
     static final int onAccent = 0xFF000000;
     /** Answer and reject on the incoming-call screen. */
-    static final int green = 0xFF5CFF6A;
-    static final int red = 0xFFFF4D4D;
+    static final int green = 0xFFC7C7CC;
+    static final int red = 0xFFD9625B;
     /** Call / answer, and hang up / reject. */
-    static final int call = 0xFF6EFAE1;
-    static final int hang = 0xFFFF8A70;
-    /** Cascadia Mono, bundled in assets (SIL Open Font License, see OFL.txt beside it). */
+    static final int call = 0xFFC7C7CC;
+    static final int hang = 0xFFD9625B;
+    /** SF Pro Display. */
     static Typeface regular = Typeface.MONOSPACE, bold = Typeface.DEFAULT_BOLD;
     private static boolean fontsLoaded;
     private static float density = 2f, unit = 1f, fontScale = 1f;
@@ -36,18 +42,14 @@ final class Theme {
         unit = Math.min(m.widthPixels, m.heightPixels) / 480f;
         fontScale = c.getResources().getConfiguration().fontScale;
         if (!fontsLoaded) {
-            regular = font(c, 400);
-            bold = font(c, 700);
+            regular = font(c, "sf_regular.otf");
+            bold = font(c, "sf_semibold.otf");
             fontsLoaded = true;
         }
     }
 
-    private static Typeface font(Context c, int weight) {
-        return new Typeface.Builder(c.getApplicationContext().getAssets(), "CascadiaMono.ttf")
-                .setFontVariationSettings("'wght' " + weight)
-                .setWeight(weight)
-                .setFallback("monospace")
-                .build();
+    private static Typeface font(Context c, String file) {
+        return Typeface.createFromAsset(c.getApplicationContext().getAssets(), file);
     }
 
     /** Matches the system bars to the background. */
@@ -71,13 +73,25 @@ final class Theme {
         return Math.round(v * density);
     }
 
-    /** A cut-corner panel. */
-    static Drawable shape(int fill, int stroke, float strokeDp, float cutDp) {
-        return new Frame(fill, stroke, dp(strokeDp), dp(Math.min(cutDp * 2f, 14f)));
+    static Drawable card() {
+        return new Frame(CARD, 0, 0, dp(14));
     }
 
-    /** The faint glow of lit text. */
-    static void glow(TextView t, int color) {
-        t.setShadowLayer(dp(3), 0, 0, (color & 0x00FFFFFF) | 0x80000000);
+    /**
+     * A rounded panel. Layers of grey do the work of borders: an idle frame ([line]) becomes a
+     * card, a cursor frame ([text]) becomes a lighter fill. Other outlines are kept.
+     */
+    static Drawable shape(int fill, int stroke, float strokeDp, float cutDp) {
+        if (stroke == line) {
+            if (fill == surface) fill = CARD;
+            strokeDp = 0;
+        } else if (stroke == text) {
+            if (fill == 0) fill = 0x1CFFFFFF;       // drawn over content, so see-through
+            else if (fill == surface) fill = cardHi;
+            strokeDp = 0;
+        }
+        float radius = cutDp >= 7 ? 11 : cutDp >= 4 ? 8 : 6;
+        return new Frame(fill, stroke, dp(strokeDp), dp(radius));
     }
+
 }

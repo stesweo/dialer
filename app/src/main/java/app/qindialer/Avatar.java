@@ -3,9 +3,10 @@ package app.qindialer;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.drawable.GradientDrawable;
 import android.view.View;
 
-/** The initial-letter profile icon: a framed square with the first letter of the name. */
+/** The initial-letter profile icon: a grey circle with the first letter of the name. */
 final class Avatar extends View {
     private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final int size;
@@ -15,10 +16,12 @@ final class Avatar extends View {
         super(c);
         size = Theme.px(sizePx);
         ink.setColor(Theme.text);
-        ink.setShadowLayer(Theme.dp(3), 0, 0, 0x806EFAE1);
-        setBackground(Theme.shape(Theme.cardHi, Theme.line, 1, 6));
+        GradientDrawable round = new GradientDrawable();
+        round.setShape(GradientDrawable.OVAL);
+        round.setColor(Theme.line);      // one step lighter than the cursor, so it never vanishes
+        setBackground(round);
         ink.setTextAlign(Paint.Align.CENTER);
-        ink.setTypeface(Theme.bold);
+        ink.setTypeface(Theme.regular);
     }
 
     /** [name] may be null or a bare number: those show "#". */

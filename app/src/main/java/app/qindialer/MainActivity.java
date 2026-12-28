@@ -150,21 +150,24 @@ public class MainActivity extends Activity {
         list.setAdapter(adapter);
         list.setDivider(new ColorDrawable(0));
         list.setDividerHeight(Theme.px(4));
-        list.setSelector(Theme.shape(0x226EFAE1, Theme.text, 2.5f, 6));
+        list.setSelector(Theme.shape(0x22C7C7CC, Theme.text, 2.5f, 6));
         list.setDrawSelectorOnTop(true);
         list.setVerticalScrollBarEnabled(false);
-        list.setPadding(Theme.px(10), 0, Theme.px(10), 0);
+        list.setBackground(Theme.card());
+        list.setClipToPadding(true);
+        list.setPadding(Theme.px(6), Theme.px(6), Theme.px(6), Theme.px(6));
         list.setOnItemClickListener(new AdapterView.OnItemClickListener() {
             @Override public void onItemClick(AdapterView<?> p, View v, int pos, long id) {
                 Item it = items.get(pos);
                 if (it.action != null) it.action.run();
             }
         });
-        root.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+        lp.setMargins(Theme.px(10), 0, Theme.px(10), 0);
+        root.addView(list, lp);
         hint = Ui.text(this, "", 15, Theme.dim);
         hint.setGravity(Gravity.CENTER);
         hint.setPadding(Theme.px(4), Theme.px(5), Theme.px(4), Theme.px(5));
-        hint.setBackground(Theme.shape(0, Theme.line, 1, 4));
         LinearLayout.LayoutParams hp = Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hp.setMargins(Theme.px(10), Theme.px(4), Theme.px(10), Theme.px(4));
         root.addView(hint, hp);
@@ -186,7 +189,11 @@ public class MainActivity extends Activity {
 
     private View tabBar() {
         LinearLayout bar = new LinearLayout(this);
-        bar.setPadding(Theme.px(10), Theme.px(8), Theme.px(10), 0);
+        bar.setBackground(Theme.card());
+        bar.setPadding(Theme.px(6), Theme.px(6), Theme.px(6), Theme.px(6));
+        LinearLayout.LayoutParams bp = Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bp.setMargins(Theme.px(10), Theme.px(8), Theme.px(10), 0);
+        bar.setLayoutParams(bp);
         String[] names = {"Favorites", "Recents", "Contacts"};
         for (int i = 0; i < TABS; i++) {
             LinearLayout tabView = Ui.column(this);
@@ -229,8 +236,7 @@ public class MainActivity extends Activity {
                 | EditorInfo.IME_FLAG_NO_FULLSCREEN);
         search.setHint("Search contacts");
         search.setTextSize(TypedValue.COMPLEX_UNIT_PX, Theme.textPx(20));
-        search.setTypeface(Theme.bold);
-        Theme.glow(search, Theme.text);
+        search.setTypeface(Theme.regular);
         search.setTextColor(Theme.text);
         search.setHintTextColor(Theme.dim);
         search.setPadding(Theme.px(18), 0, 0, 0);
@@ -594,9 +600,8 @@ public class MainActivity extends Activity {
             int color = on ? Theme.text : Theme.dim;
             tabIcons[i].setImageResource(icons[i]);
             tabIcons[i].setImageTintList(ColorStateList.valueOf(color));
-            tabIcons[i].setBackground(on ? Theme.shape(Theme.cardHi, Theme.text, 1, 6) : null);
+            tabViews[i].setBackground(on ? Theme.shape(Theme.cardHi, 0, 0, 6) : null);
             tabNames[i].setTextColor(color);
-            if (on) Theme.glow(tabNames[i], Theme.text); else tabNames[i].setShadowLayer(0, 0, 0, 0);
         }
         boolean searchable = overlayTitle == null && typed.isEmpty();
         searchBar.setVisibility(searchable ? View.VISIBLE : View.GONE);
@@ -613,9 +618,9 @@ public class MainActivity extends Activity {
         } else {
             typedView.setVisibility(View.GONE);
         }
-        if (overlayTitle != null) hint.setText("OK:select  BACK:close");
-        else if (!typed.isEmpty()) hint.setText("OK:more  CALL:call  BACK:del");
-        else hint.setText("OK:more  CALL:call  MENU:set");
+        if (overlayTitle != null) hint.setText("OK: select  BACK: close");
+        else if (!typed.isEmpty()) hint.setText("OK: more  CALL: call  BACK: del");
+        else hint.setText("OK: more  CALL: call  MENU: set");
         hint.setVisibility(Prefs.on(this, Prefs.HIDE_HINT) ? View.GONE : View.VISIBLE);
         // A redraw of the same list (new data, a call changing state) keeps the user's place.
         String screen = overlayTitle != null ? "o:" + overlayTitle : tab + "|" + typed + "|" + query();
@@ -939,7 +944,7 @@ public class MainActivity extends Activity {
         field.setText(value);
         field.setSelection(field.length());
         field.setTextColor(Theme.text);
-        field.setTypeface(Theme.bold);
+        field.setTypeface(Theme.regular);
         field.setTextSize(TypedValue.COMPLEX_UNIT_PX, Theme.textPx(20));
         field.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         box.addView(field);
@@ -956,7 +961,7 @@ public class MainActivity extends Activity {
         box.addView(ok);
         dialog.setContentView(box);
         Window w = dialog.getWindow();
-        w.setBackgroundDrawable(Theme.shape(Theme.surface, Theme.text, 1, 6));
+        w.setBackgroundDrawable(Theme.shape(0xFF1F1F22, 0, 0, 7));
         w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
         dialog.show();
         w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);

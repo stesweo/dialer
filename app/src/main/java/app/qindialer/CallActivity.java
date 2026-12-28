@@ -52,7 +52,8 @@ public class CallActivity extends Activity {
         @Override public void onAccuracyChanged(Sensor s, int accuracy) {}
     };
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private TextView nameView, tagsView, spamView, numberView, stateView;
+    private TextView nameView, tagsView, spamView, numberView, stateView, hintView;
+    private View rule;
     private LinearLayout rows;
     private ScrollView scroll;
 
@@ -91,14 +92,11 @@ public class CallActivity extends Activity {
         root.setPadding(Theme.px(14), Theme.px(71), Theme.px(14), Theme.px(8));
 
         nameView = Ui.text(this, "", 38, Theme.text);
-        nameView.setShadowLayer(0, 0, 0, 0);      // bright, but only the selected option glows
         tagsView = Ui.text(this, "", 18, Theme.dim);
-        tagsView.setShadowLayer(0, 0, 0, 0);
         tagsView.setPadding(0, Theme.px(8), 0, 0);
         tagsView.setVisibility(View.GONE);
         spamView = Ui.text(this, "SPAM", 27, Theme.red);
         spamView.setPadding(0, Theme.px(12), 0, 0);
-        Theme.glow(spamView, Theme.red);
         numberView = Ui.text(this, "", 18, Theme.dim);
         numberView.setPadding(0, Theme.px(8), 0, 0);
         stateView = Ui.text(this, "", 27, Theme.dim);
@@ -115,6 +113,16 @@ public class CallActivity extends Activity {
         scroll.setClipChildren(false);
         scroll.addView(rows);
         root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        // A hairline, then the keys that matter on this screen.
+        rule = new View(this);
+        rule.setBackgroundColor(Theme.cardHi);
+        LinearLayout.LayoutParams rp = Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Theme.px(2)));
+        rp.setMargins(Theme.px(20), Theme.px(4), Theme.px(20), 0);
+        root.addView(rule, rp);
+        hintView = Ui.text(this, "", 19, Theme.dim);
+        hintView.setGravity(Gravity.CENTER);
+        hintView.setPadding(0, Theme.px(18), 0, Theme.px(14));
+        root.addView(hintView);
         setContentView(root);
 
         cover = new View(this);
@@ -275,6 +283,16 @@ public class CallActivity extends Activity {
             for (int i = 0; i < labels.size() && i < rows.getChildCount(); i++) {
                 ((Ui.ActionRow) rows.getChildAt(i)).setValue(values.get(i));
             }
+        }
+        boolean hints = !Prefs.on(this, Prefs.HIDE_HINT);
+        rule.setVisibility(hints ? View.VISIBLE : View.GONE);
+        hintView.setVisibility(hints ? View.VISIBLE : View.GONE);
+        if (s == Call.STATE_RINGING) {
+            hintView.setText(replying ? "ok send \u00B7 end reject" : "ok select \u00B7 call answer \u00B7 end reject");
+        } else if (s == Call.STATE_SELECT_PHONE_ACCOUNT) {
+            hintView.setText("ok select \u00B7 end cancel");
+        } else {
+            hintView.setText(keypad ? "keys send tones \u00B7 end" : "ok toggle \u00B7 3 keypad \u00B7 end");
         }
         updateState();
         updateCover();
