@@ -16,7 +16,7 @@ final class Ui {
     /** [size] is in reference pixels, see [Theme.px]. */
     static TextView text(Context c, CharSequence s, float size, int color) {
         TextView t = new TextView(c);
-        t.setText(s);
+        t.setText(Icons.of(s));
         t.setTextSize(TypedValue.COMPLEX_UNIT_PX, Theme.textPx(size));
         t.setTextColor(color);
         t.setIncludeFontPadding(false);

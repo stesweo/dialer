@@ -431,7 +431,7 @@ public class MainActivity extends Activity {
                 break;
             }
         }
-        if (k.starred && tab != FAVORITES) it.right = "\u2605";
+        if (k.starred && tab != FAVORITES) it.right = Icons.STAR;
         it.action = () -> contactMenu(k);
         it.menu = it.action;
         it.call = () -> place(number);
@@ -623,7 +623,7 @@ public class MainActivity extends Activity {
         }
         if (overlayTitle != null) hint.setText("OK: select  BACK: close");
         else if (!typed.isEmpty()) hint.setText("OK: more  CALL: call  BACK: del");
-        else hint.setText("OK: more  CALL: call  MENU: set");
+        else hint.setText("OK: more  CALL: call  hold #: set");
         hint.setVisibility(Prefs.on(this, Prefs.HIDE_HINT) ? View.GONE : View.VISIBLE);
         // A redraw of the same list (new data, a call changing state) keeps the user's place.
         String screen = overlayTitle != null ? "o:" + overlayTitle : tab + "|" + typed + "|" + query();
@@ -1280,10 +1280,28 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean poundDown, poundHeld;   // "#" held is the menu; tapped, it dials
+
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
         boolean searching = overlayTitle == null && typed.isEmpty() && search.hasFocus();
+        if (k == KeyEvent.KEYCODE_POUND && !searching) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN) {
+                if (e.getRepeatCount() == 0) {
+                    poundDown = true;
+                    poundHeld = false;
+                } else if (poundDown && !poundHeld) {
+                    poundHeld = true;
+                    if (overlayTitle != null) closeOverlay();
+                    else openSettings();
+                }
+            } else if (poundDown) {
+                poundDown = false;
+                if (!poundHeld && overlayTitle == null) type("#");
+            }
+            return true;
+        }
         boolean onDots = overlayTitle == null && typed.isEmpty() && more.hasFocus();
         boolean dialing = overlayTitle == null && !searching;
         if (e.getAction() == KeyEvent.ACTION_UP && k == KeyEvent.KEYCODE_0 && dialing) return true;
@@ -1384,9 +1402,6 @@ public class MainActivity extends Activity {
             case KeyEvent.KEYCODE_STAR:
                 type("*");
                 return true;
-            case KeyEvent.KEYCODE_POUND:
-                type("#");
-                return true;
             case KeyEvent.KEYCODE_DPAD_LEFT:
                 setTab(tab - 1);
                 return true;
@@ -1466,7 +1481,7 @@ public class MainActivity extends Activity {
             }
             if (it.header) {
                 row.setPadding(Theme.px(8), Theme.px(8), Theme.px(8), 0);
-                row.addView(Ui.text(c, "// " + it.title, 18, Theme.dim));
+                row.addView(Ui.text(c, "" + it.title, 18, Theme.dim));
                 return row;
             }
             if (it.action == null && !it.avatar) {
