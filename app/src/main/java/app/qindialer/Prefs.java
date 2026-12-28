@@ -16,7 +16,7 @@ final class Prefs {
 
     /** Every switch is off until turned on, except the dialpad tones. */
     static boolean on(Context c, String key) {
-        return sp(c).getBoolean(key, key.equals(TONES) || key.equals(HIDE_HINT));
+        return sp(c).getBoolean(key, key.equals(TONES));
     }
 
     static void toggle(Context c, String key) {

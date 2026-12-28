@@ -16,7 +16,6 @@ import android.content.res.ColorStateList;
 import android.database.Cursor;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
 import android.media.AudioManager;
 import android.media.Ringtone;
 import android.media.RingtoneManager;
@@ -85,8 +84,6 @@ public class MainActivity extends Activity {
         String title, right;
         CharSequence line2;
         String tags;                // contact labels, under the name
-        boolean hero;               // drawn as the large card
-        String heroLine;            // what the large card says above the name
         String avatarName;
         boolean avatar, header;
         boolean stacked;            // line2 goes under the title, however short
@@ -98,10 +95,12 @@ public class MainActivity extends Activity {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ArrayList<Item> items = new ArrayList<>();
-    private NavBar nav;
+    private final View[] tabViews = new View[TABS];
+    private final ImageView[] tabIcons = new ImageView[TABS];
+    private final TextView[] tabNames = new TextView[TABS];
     private TextView typedView, hint;
     private ToneGenerator tones;
-    private LinearLayout searchBar, searchBox;
+    private LinearLayout searchBar;
     private EditText search;
     private ImageView more;          // the settings three-dots at the end of the search bar
     private ListView list;
@@ -135,9 +134,11 @@ public class MainActivity extends Activity {
         // the number keys otherwise dial.
         root.setFocusableInTouchMode(true);
         root.setDefaultFocusHighlightEnabled(false);
+        root.addView(tabBar());
+
         searchBar = searchBar();
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Theme.px(48));
-        sp.setMargins(Theme.px(16), Theme.px(12), Theme.px(3), Theme.px(10));
+        sp.setMargins(Theme.px(10), Theme.px(6), Theme.px(10), Theme.px(6));
         root.addView(searchBar, sp);
 
         typedView = Ui.text(this, "", 36, Theme.text);
@@ -148,16 +149,11 @@ public class MainActivity extends Activity {
         adapter = new ItemAdapter();
         list.setAdapter(adapter);
         list.setDivider(new ColorDrawable(0));
-        list.setDividerHeight(0);
-        list.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) { paintSelector(pos); }
-            @Override public void onNothingSelected(AdapterView<?> p) {}
-        });
-        list.setSelector(Theme.shape(0, Theme.text, 2.5f, 6));
+        list.setDividerHeight(Theme.px(4));
+        list.setSelector(Theme.shape(0x226EFAE1, Theme.text, 2.5f, 6));
         list.setDrawSelectorOnTop(true);
         list.setVerticalScrollBarEnabled(false);
-        list.setPadding(Theme.px(16), 0, Theme.px(16), Theme.px(8));
-        list.setClipToPadding(false);
+        list.setPadding(Theme.px(10), 0, Theme.px(10), 0);
         list.setOnItemClickListener(new AdapterView.OnItemClickListener() {
             @Override public void onItemClick(AdapterView<?> p, View v, int pos, long id) {
                 Item it = items.get(pos);
@@ -172,13 +168,6 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams hp = Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hp.setMargins(Theme.px(10), Theme.px(4), Theme.px(10), Theme.px(4));
         root.addView(hint, hp);
-        nav = new NavBar(this, new int[]{R.drawable.nav_star, R.drawable.nav_recent, R.drawable.nav_person},
-                new String[]{"Favorites", "Recents", "Contacts"}, Theme.bold, i -> {
-                    overlayTitle = null;
-                    settingsOpen = false;
-                    setTab(i);
-                });
-        root.addView(nav);
         setContentView(root);
 
         handleIntent(getIntent());
@@ -195,26 +184,41 @@ public class MainActivity extends Activity {
         if (reopenSettings) openSettings();
     }
 
-    /** The large card is ringed when selected; rows are washed grey. */
-    private void paintSelector(int pos) {
-        if (pos >= 0 && pos < items.size() && items.get(pos).hero) {
-            GradientDrawable ring = new GradientDrawable();
-            ring.setStroke(Theme.px(5), 0xFF8E8E93);
-            ring.setCornerRadius(Theme.px(24));
-            list.setSelector(ring);
-        } else {
-            list.setSelector(Theme.shape(0, Theme.text, 2.5f, 6));
+    private View tabBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setPadding(Theme.px(10), Theme.px(8), Theme.px(10), 0);
+        String[] names = {"Favorites", "Recents", "Contacts"};
+        for (int i = 0; i < TABS; i++) {
+            LinearLayout tabView = Ui.column(this);
+            tabView.setGravity(Gravity.CENTER_HORIZONTAL);
+            ImageView icon = new ImageView(this);
+            icon.setPadding(0, Theme.px(6), 0, Theme.px(6));
+            tabView.addView(icon, new LinearLayout.LayoutParams(Theme.px(84), Theme.px(46)));
+            TextView name = Ui.text(this, names[i], 19, Theme.dim);
+            Ui.oneLine(name);
+            name.setGravity(Gravity.CENTER);
+            name.setPadding(0, Theme.px(7), 0, 0);
+            tabView.addView(name);
+            tabViews[i] = tabView;
+            tabIcons[i] = icon;
+            tabNames[i] = name;
+            final int index = i;
+            tabView.setOnClickListener(v -> {
+                overlayTitle = null;
+                settingsOpen = false;
+                setTab(index);
+            });
+            tabView.setFocusable(false);
+            bar.addView(tabView, new LinearLayout.LayoutParams(0, Theme.px(84), 1f));
         }
+        return bar;
     }
 
     private LinearLayout searchBar() {
-        LinearLayout bar = new LinearLayout(this);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout box = new LinearLayout(this);
         box.setGravity(Gravity.CENTER_VERTICAL);
-        searchBox = box;
-        box.addView(icon(R.drawable.ic_search, Theme.dim), new LinearLayout.LayoutParams(Theme.px(26), Theme.px(26)));
-        ((LinearLayout.LayoutParams) box.getChildAt(0).getLayoutParams()).leftMargin = Theme.px(14);
+        box.addView(icon(R.drawable.ic_search, Theme.dim), new LinearLayout.LayoutParams(Theme.px(30), Theme.px(30)));
+        ((LinearLayout.LayoutParams) box.getChildAt(0).getLayoutParams()).leftMargin = Theme.px(27);
 
         search = new EditText(this);
         search.setBackground(null);
@@ -223,13 +227,13 @@ public class MainActivity extends Activity {
                 | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         search.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI
                 | EditorInfo.IME_FLAG_NO_FULLSCREEN);
-        search.setHint("Search");
+        search.setHint("Search contacts");
         search.setTextSize(TypedValue.COMPLEX_UNIT_PX, Theme.textPx(20));
-        search.setTypeface(Theme.regular);
+        search.setTypeface(Theme.bold);
         Theme.glow(search, Theme.text);
         search.setTextColor(Theme.text);
         search.setHintTextColor(Theme.dim);
-        search.setPadding(Theme.px(10), 0, 0, 0);
+        search.setPadding(Theme.px(18), 0, 0, 0);
         search.setOnFocusChangeListener((v, focused) -> paintSearch());
         search.setOnClickListener(v -> showKeyboard());
         search.setOnEditorActionListener((v, action, event) -> {
@@ -245,7 +249,6 @@ public class MainActivity extends Activity {
             }
         });
         box.addView(search, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
-        bar.addView(box, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
 
         more = button(R.drawable.ic_more, "Settings", this::openSettings);
         // Unlike the other touch buttons, the D-pad can reach this one: Right from the search field.
@@ -255,8 +258,8 @@ public class MainActivity extends Activity {
             more.setImageTintList(ColorStateList.valueOf(focused ? Theme.text : Theme.dim));
             more.setBackground(focused ? Theme.shape(Theme.cardHi, Theme.text, 2.5f, 6) : null);
         });
-        bar.addView(more, new LinearLayout.LayoutParams(Theme.px(50), Theme.px(48)));
-        return bar;
+        box.addView(more, new LinearLayout.LayoutParams(Theme.px(52), Theme.px(48)));
+        return box;
     }
 
     private ImageView icon(int res, int color) {
@@ -447,11 +450,13 @@ public class MainActivity extends Activity {
         it.title = r.name != null ? r.name : Data.pretty(number);
         it.tags = Data.tagsFor(this, number);
 
-        SpannableStringBuilder sub = new SpannableStringBuilder(kind(r.type));
-        if (calls.size() > 1) sub.append(" (" + calls.size() + ")");
-        CharSequence at = when(r.date);
-        it.right = at.toString();
-        it.heroLine = (Spam.is(this, number) ? "Spam \u00b7 " : "") + kind(r.type) + " \u00b7 " + at;
+        SpannableStringBuilder sub = new SpannableStringBuilder();
+        for (int i = 0; i < calls.size() && i < 3; i++) arrow(sub, calls.get(i).type);
+        sub.append(' ');
+        if (calls.size() > 3) sub.append("(" + calls.size() + ") ");
+        String label = Data.labelFor(number);
+        if (label != null) sub.append(label).append(", ");
+        sub.append(when(r.date));
         it.line2 = Spam.is(this, number) ? Spam.tag(sub) : sub;
 
         if (number != null && !number.isEmpty()) {
@@ -462,20 +467,29 @@ public class MainActivity extends Activity {
         return it;
     }
 
-    private static String kind(int type) {
-        if (type == CallLog.Calls.OUTGOING_TYPE) return "Outgoing";
-        if (type == CallLog.Calls.MISSED_TYPE) return "Missed";
-        if (type == CallLog.Calls.REJECTED_TYPE) return "Declined";
-        if (type == CallLog.Calls.BLOCKED_TYPE) return "Blocked";
-        return "Incoming";
+    private void arrow(SpannableStringBuilder b, int type) {
+        int res = R.drawable.ic_in, color = Theme.call;
+        if (type == CallLog.Calls.OUTGOING_TYPE) {
+            res = R.drawable.ic_out;
+        } else if (type == CallLog.Calls.MISSED_TYPE || type == CallLog.Calls.REJECTED_TYPE
+                || type == CallLog.Calls.BLOCKED_TYPE) {
+            res = R.drawable.ic_missed;
+            color = Theme.hang;
+        }
+        Drawable d = getDrawable(res).mutate();
+        d.setTint(color);
+        d.setBounds(0, 0, Theme.px(17), Theme.px(17));
+        int start = b.length();
+        b.append(' ');
+        b.setSpan(new ImageSpan(d, ImageSpan.ALIGN_BASELINE), start, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
 
-    /** The time today, then "Yesterday", the weekday for the past week, and "Dec 16" before that. */
+    /** "5 min. ago" and the like for the past week, then "Dec 16". */
     private static CharSequence when(long date) {
-        if (DateUtils.isToday(date)) return new SimpleDateFormat("h:mm a", Locale.US).format(date);
-        if (DateUtils.isToday(date + DateUtils.DAY_IN_MILLIS)) return "Yesterday";
-        if (System.currentTimeMillis() - date < 6 * DateUtils.DAY_IN_MILLIS) {
-            return new SimpleDateFormat("EEEE", Locale.US).format(date);
+        long now = System.currentTimeMillis();
+        if (now - date < DateUtils.WEEK_IN_MILLIS) {
+            return DateUtils.getRelativeTimeSpanString(date, now, DateUtils.MINUTE_IN_MILLIS,
+                    DateUtils.FORMAT_ABBREV_RELATIVE);
         }
         Calendar then = Calendar.getInstance();
         then.setTimeInMillis(date);
@@ -491,6 +505,12 @@ public class MainActivity extends Activity {
     private static String caller(Data.Rec r) {
         if (r.number == null || Data.key(r.number).isEmpty()) return null;
         return (r.name != null ? "n" + r.name : "#" + Data.key(r.number)) + "@" + dateOf(r.date);
+    }
+
+    private static String day(long date) {
+        if (DateUtils.isToday(date)) return "Today";
+        if (DateUtils.isToday(date + DateUtils.DAY_IN_MILLIS)) return "Yesterday";
+        return "Older";
     }
 
     /**
@@ -515,7 +535,13 @@ public class MainActivity extends Activity {
             rows.add(row);
             if (who != null && group == null) groups.put(who, row);
         }
+        String heading = null;
         for (int i = 0; i < rows.size() && i < limit; i++) {
+            String day = day(rows.get(i).get(0).date);
+            if (!day.equals(heading)) {
+                items.add(header(day));
+                heading = day;
+            }
             items.add(recentItem(rows.get(i)));
         }
     }
@@ -555,25 +581,28 @@ public class MainActivity extends Activity {
                 if (added == 0) items.add(info(favorites ? "No favorites yet" : q.isEmpty() ? "No contacts" : "No match"));
             }
         }
-        // The first person on an unfiltered tab gets the large card.
-        if (overlayTitle == null && typed.isEmpty() && query().trim().isEmpty()) {
-            for (Item it : items) {
-                if (it.avatar) {
-                    it.hero = true;
-                    break;
-                }
-            }
-        }
         draw();
     }
 
     private void draw() {
-        nav.select(tab);
+        // The selected tab's icon is filled in, the others are outlines.
+        int[] icons = {tab == FAVORITES ? R.drawable.ic_star_on : R.drawable.ic_star,
+                tab == RECENTS ? R.drawable.ic_recent : R.drawable.ic_recent_off,
+                tab == CONTACTS ? R.drawable.ic_people_on : R.drawable.ic_people};
+        for (int i = 0; i < TABS; i++) {
+            boolean on = i == tab;
+            int color = on ? Theme.text : Theme.dim;
+            tabIcons[i].setImageResource(icons[i]);
+            tabIcons[i].setImageTintList(ColorStateList.valueOf(color));
+            tabIcons[i].setBackground(on ? Theme.shape(Theme.cardHi, Theme.text, 1, 6) : null);
+            tabNames[i].setTextColor(color);
+            if (on) Theme.glow(tabNames[i], Theme.text); else tabNames[i].setShadowLayer(0, 0, 0, 0);
+        }
         boolean searchable = overlayTitle == null && typed.isEmpty();
         searchBar.setVisibility(searchable ? View.VISIBLE : View.GONE);
         if (overlayTitle != null) {
             typedView.setText(overlayTitle);
-            typedView.setTextSize(TypedValue.COMPLEX_UNIT_PX, Theme.textPx(32));
+            typedView.setTextSize(TypedValue.COMPLEX_UNIT_PX, Theme.textPx(24));
             typedView.setGravity(Gravity.START);
             typedView.setVisibility(View.VISIBLE);
         } else if (!typed.isEmpty()) {
@@ -632,7 +661,7 @@ public class MainActivity extends Activity {
 
     private void paintSearch() {
         boolean f = search.hasFocus();
-        searchBox.setBackground(Theme.shape(f ? Theme.cardHi : Theme.surface, f ? Theme.text : Theme.line, f ? 2.5f : 1, 6));
+        searchBar.setBackground(Theme.shape(f ? Theme.cardHi : Theme.surface, f ? Theme.text : Theme.line, f ? 2.5f : 1, 6));
     }
 
     private void showKeyboard() {
@@ -927,7 +956,7 @@ public class MainActivity extends Activity {
         box.addView(ok);
         dialog.setContentView(box);
         Window w = dialog.getWindow();
-        w.setBackgroundDrawable(new Frame(Theme.card, 0, 0, Theme.px(28)));
+        w.setBackgroundDrawable(Theme.shape(Theme.surface, Theme.text, 1, 6));
         w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
         dialog.show();
         w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1404,10 +1433,6 @@ public class MainActivity extends Activity {
 
     // ---- list rows ----
 
-    private static boolean grouped(Item it) {
-        return !it.hero && !it.header && it.accent == 0 && (it.avatar || it.action != null);
-    }
-
     private final class ItemAdapter extends BaseAdapter {
         @Override public int getCount() { return items.size(); }
         @Override public Object getItem(int i) { return items.get(i); }
@@ -1433,7 +1458,7 @@ public class MainActivity extends Activity {
             }
             if (it.header) {
                 row.setPadding(Theme.px(8), Theme.px(8), Theme.px(8), 0);
-                row.addView(Ui.text(c, it.title, 18, Theme.dim));
+                row.addView(Ui.text(c, "// " + it.title, 18, Theme.dim));
                 return row;
             }
             if (it.action == null && !it.avatar) {
@@ -1443,22 +1468,14 @@ public class MainActivity extends Activity {
                 row.addView(t, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
                 return row;
             }
-            if (it.hero) {
-                LinearLayout wrap = Ui.column(c);
-                wrap.setPadding(0, 0, 0, Theme.px(12));
-                wrap.addView(new Hero(c, it.title, it.heroLine, null).labels(it.tags));
-                return wrap;
-            }
-            boolean first = pos == 0 || !grouped(items.get(pos - 1));
-            boolean last = pos == items.size() - 1 || !grouped(items.get(pos + 1));
-            row.setBackground(new Group(first, last, Theme.card, Theme.px(18), Theme.px(it.avatar ? 72 : 16)));
-            row.setMinimumHeight(Theme.px(it.avatar ? 70 : 56));
-            row.setPadding(Theme.px(16), Theme.px(8), Theme.px(16), Theme.px(8));
+            row.setBackground(Theme.shape(Theme.surface, Theme.line, 1, 6));
+            row.setMinimumHeight(Theme.px(it.avatar ? 64 : 48));
+            row.setPadding(Theme.px(10), Theme.px(6), Theme.px(it.avatar ? 2 : 10), Theme.px(6));
             if (it.avatar) {
                 Avatar a = new Avatar(c, 42);
                 a.setName(it.avatarName);
                 LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                ap.rightMargin = Theme.px(14);
+                ap.rightMargin = Theme.px(10);
                 row.addView(a, ap);
             }
             // A short value sits beside its title; anything longer flows underneath.
@@ -1478,10 +1495,13 @@ public class MainActivity extends Activity {
                 col.addView(s2);
             }
             row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            String plain = value.toString();
-            if (beside && (plain.equals("On") || plain.equals("Off"))) row.addView(Kit.toggle(c, plain.equals("On")));
-            else if (beside) row.addView(Ui.text(c, value, 16, Theme.dim));
+            if (beside) row.addView(Ui.text(c, value, 16, Theme.dim));
             if (it.right != null) row.addView(Ui.text(c, it.right, 16, Theme.dim));
+            if (it.avatar && it.call != null) {
+                final Runnable call = it.call;
+                row.addView(button(R.drawable.ic_call, "Call", call),
+                        new LinearLayout.LayoutParams(Theme.px(52), Theme.px(48)));
+            }
             return row;
         }
     }
