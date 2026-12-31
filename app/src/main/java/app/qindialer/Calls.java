@@ -166,4 +166,15 @@ final class Calls {
             return new ArrayList<>();
         }
     }
+
+    /**
+     * The F21 Pro's green key arrives as "OK" (DPAD_CENTER, scan code 28; the real OK key is scan
+     * code 353). Turns it into the call key it is.
+     */
+    static android.view.KeyEvent greenKey(android.view.KeyEvent e) {
+        if (e.getKeyCode() != android.view.KeyEvent.KEYCODE_DPAD_CENTER || e.getScanCode() != 28) return e;
+        return new android.view.KeyEvent(e.getDownTime(), e.getEventTime(), e.getAction(),
+                android.view.KeyEvent.KEYCODE_CALL, e.getRepeatCount(), e.getMetaState(), e.getDeviceId(),
+                e.getScanCode(), e.getFlags(), e.getSource());
+    }
 }

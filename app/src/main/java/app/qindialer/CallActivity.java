@@ -378,6 +378,7 @@ public class CallActivity extends Activity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
+        e = Calls.greenKey(e);
         int k = e.getKeyCode();
         Call call = Calls.primary();
         if (call == null) return super.dispatchKeyEvent(e);
