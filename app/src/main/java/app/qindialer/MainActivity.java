@@ -725,6 +725,10 @@ public class MainActivity extends Activity {
             settingsPos = list.getSelectedItemPosition();
             openBlocked();
         }));
+        rows.add(setting("Key test", "See what a key sends", () -> {
+            settingsPos = list.getSelectedItemPosition();
+            showKey("Press the green call key");
+        }));
         // Forwarding, call waiting, voicemail and accessibility belong to Android:
         // only its own screen can change them, and an app cannot restyle that screen.
         rows.add(link("Network settings", new Intent(TelecomManager.ACTION_SHOW_CALL_SETTINGS)));
@@ -866,6 +870,13 @@ public class MainActivity extends Activity {
             openSettings();
             list.setSelection(settingsPos);
         };
+    }
+
+    /** Names the last key pressed, to find out what a phone's keys send. Back leaves. */
+    private void showKey(String text) {
+        ArrayList<Item> rows = new ArrayList<>();
+        rows.add(info(text));
+        page("Key test", rows);
     }
 
     private void openReplies() {
@@ -1285,6 +1296,12 @@ public class MainActivity extends Activity {
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
+        if ("Key test".equals(overlayTitle) && k != KeyEvent.KEYCODE_BACK) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
+                showKey(KeyEvent.keyCodeToString(k) + "\nscan code " + e.getScanCode());
+            }
+            return true;
+        }
         boolean searching = overlayTitle == null && typed.isEmpty() && search.hasFocus();
         if (k == KeyEvent.KEYCODE_POUND && !searching) {
             if (e.getAction() == KeyEvent.ACTION_DOWN) {
